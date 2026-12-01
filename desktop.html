@@ -2123,15 +2123,11 @@ function renderSlump(d){
     if(slumpKey!=="__empty"){
       slumpKey="__empty";
       var H0=308,P0=10;
-      var Y0=function(v){return P0+(1-(v+2000)/4000)*(H0-2*P0);};
+      var Y0=function(v){return P0+(1-(v+1)/2)*(H0-2*P0);};
       var sv='<svg viewBox="0 0 560 308" preserveAspectRatio="none" style="width:100%;height:100%;display:block">';
-      [-2000,0,2000].forEach(function(g0){
-        sv+='<line x1="54" y1="'+Y0(g0).toFixed(1)+'" x2="552" y2="'+Y0(g0).toFixed(1)+'" stroke="'+(g0===0?"#e6eef5":"rgba(160,185,210,.16)")+'" stroke-width="'+(g0===0?2.2:1)+'" vector-effect="non-scaling-stroke"/>';
-      });
+      sv+='<line x1="54" y1="'+Y0(0).toFixed(1)+'" x2="552" y2="'+Y0(0).toFixed(1)+'" stroke="#e6eef5" stroke-width="2.2" vector-effect="non-scaling-stroke"/>';
       sv+="</svg>";
-      var yl=[2000,0,-2000].map(function(g0){
-        return '<span class="sg-ylab" style="top:'+(Y0(g0)/H0*100).toFixed(2)+'%">'+(g0>0?"+":"")+g0.toLocaleString("ja-JP")+"</span>";
-      }).join("");
+      var yl='<span class="sg-ylab" style="top:'+(Y0(0)/H0*100).toFixed(2)+'%">0</span>';
       el.innerHTML=slumpHead('<div class="sg-leg"><span style="color:var(--mut2)">SLUMP \u2500 WAITING FIRST RESULT\u2026</span></div>')+
         '<div class="sg-wrap">'+sv+yl+"</div>";
     }
@@ -2151,16 +2147,24 @@ function renderSlump(d){
   var W2=560,H2=308,P2=10,X0=54;
   var alld=[0];
   items.forEach(function(s){s.pts.forEach(function(v){alld.push(v);});});
-  var ST=2000;
-  var lo=Math.floor(Math.min.apply(null,alld)/ST)*ST,hi=Math.ceil(Math.max.apply(null,alld)/ST)*ST;
-  if(hi<=0)hi=ST;
-  if(lo>=0)lo=-ST;
+  // 横線: プレミア点灯の境目(資金比、exporter が円で渡す)とその中間を 0 の上下に置く。収益がその線の 7 割まで近づいたら引く
+  //       (以前は 2,000 円おきに全部引いていて、運用額が上がると線で埋まった)。境目が無い日は幅から決めた刻みで同じ規則
+  var dmax=Math.max.apply(null,alld),dmin=Math.min.apply(null,alld);
+  var PREM=d.lamp&&d.lamp.premium_pnl_yen>0?d.lamp.premium_pnl_yen:null;
+  var ST=PREM?PREM/2:(function(){var m=Math.max(dmax,-dmin,1000),e=Math.pow(10,Math.floor(Math.log(m)/Math.LN10)),f=m/e;return (f>=5?5:(f>=2?2:1))*e;})();
+  var NEAR=0.7,KMAX=PREM?2:40,levels=[],k; // 境目がある日は「中間」と「境目」の 2 本まで(上下それぞれ)
+  for(k=1;k<=KMAX&&dmax>=NEAR*k*ST;k++)levels.push(k*ST);
+  for(k=1;k<=KMAX&&-dmin>=NEAR*k*ST;k++)levels.push(-k*ST);
+  var hi=Math.max.apply(null,[dmax].concat(levels)),lo=Math.min.apply(null,[dmin].concat(levels));
+  if(hi<=0)hi=ST*0.2;
+  if(lo>=0)lo=-ST*0.2;
   function Y(v){return P2+(1-(v-lo)/(hi-lo))*(H2-2*P2);}
+  function isPrem(g){return PREM&&g===PREM;}
   var svg='<svg viewBox="0 0 '+W2+' '+H2+'" preserveAspectRatio="none" style="width:100%;height:100%;display:block">';
-  for(var g=lo;g<=hi;g+=ST){
+  [0].concat(levels).forEach(function(g){
     var yy=Y(g).toFixed(1);
-    svg+='<line x1="'+X0+'" y1="'+yy+'" x2="'+(W2-8)+'" y2="'+yy+'" stroke="'+(g===0?"#e6eef5":"rgba(160,185,210,.16)")+'" stroke-width="'+(g===0?2.2:1)+'" vector-effect="non-scaling-stroke"/>';
-  }
+    svg+='<line x1="'+X0+'" y1="'+yy+'" x2="'+(W2-8)+'" y2="'+yy+'" stroke="'+(g===0?"#e6eef5":(isPrem(g)?"rgba(242,227,92,.6)":"rgba(160,185,210,.3)"))+'" stroke-width="'+(g===0?2.2:1)+'"'+(g===0?"":' stroke-dasharray="'+(isPrem(g)?"6 4":"3 5")+'"')+' vector-effect="non-scaling-stroke"/>';
+  });
   items.forEach(function(s){
     var n=s.pts.length;
     function X(i2){return X0+(n<=1?(W2-X0-8):i2/(n-1)*(W2-X0-8));}
@@ -2168,8 +2172,13 @@ function renderSlump(d){
     svg+='<polyline points="'+pts+'" fill="none" stroke="'+s.col+'" stroke-width="'+s.w+'" vector-effect="non-scaling-stroke"/>';
   });
   svg+="</svg>";
-  var ylab=[hi,0,lo].map(function(g2){
-    return '<span class="sg-ylab" style="top:'+(Y(g2)/H2*100).toFixed(2)+'%">'+(g2>0?"+":"")+g2.toLocaleString("ja-JP")+"</span>";
+  var marks=[0].concat(levels);
+  [dmax,dmin].forEach(function(e){ // 上下の端は実際の最大・最小だけ(余白の端には目盛りを付けない)
+    if(e!==0&&marks.every(function(g){return Math.abs(Y(g)-Y(e))>=16;}))marks.push(e);
+  });
+  var ylab=marks.map(function(g2){
+    var v=Math.round(g2/100)*100;
+    return '<span class="sg-ylab" style="top:'+(Y(g2)/H2*100).toFixed(2)+'%'+(isPrem(g2)?";color:#f2e35c":"")+'">'+(v>0?"+":"")+v.toLocaleString("ja-JP")+"</span>";
   }).join("");
   var leg='<div class="sg-leg">'+items.map(function(s){
     var last=s.pts[s.pts.length-1];

@@ -2349,8 +2349,8 @@ function p120List(key){
         (t.m!=null?'<div title="市場の出現率" style="position:absolute;bottom:2px;height:35%;left:0;width:'+(t.m*100/qcap*100).toFixed(2)+'%;background:#8a96a8;opacity:.75"></div>':'')+
       '</div>'+
       '<span class="val" style="width:112px;white-space:nowrap;font-size:10px">'+(t.p*100).toFixed(2)+'%'+(t.m!=null?'<span style="color:'+(t.p>t.m?'#4fe08e':'#8a96a8')+'"> / '+(t.m*100).toFixed(2)+'%</span>':'')+'</span>'+
-      '<span class="val" style="width:104px;white-space:nowrap;font-size:10px;color:'+(t.ev!=null&&t.ev>=1.14?'#ffb454':'var(--ink)')+'">'+(t.ev!=null?'EV '+t.ev.toFixed(2):'')+(t.o!=null?' <span style="opacity:.6">'+t.o+'倍</span>':'')+'</span></div>'+
-      '<div style="margin:-5px 0 8px 46px;font:10px ui-monospace,Consolas,monospace;opacity:.85">'+(t.ev!=null?'<span style="color:'+(t.ev>=1.14?'#ffb454':'var(--ink)')+'">EV '+t.ev.toFixed(2)+'</span> · ':'')+'T-4 '+(t.o!=null?t.o+'倍':'—')+' → 予測 '+(t.f!=null?t.f+'倍 <span style="color:'+(t.fr<1?'#ff8f8f':'#4fe08e')+'">×'+t.fr.toFixed(2)+'</span>':'—')+' → 確定 '+(t.c!=null?t.c+'倍 <span style="color:'+(t.r<1?'#ff8f8f':'#4fe08e')+'">×'+t.r.toFixed(2)+'</span>':'—')+'</div>';
+      '<span class="val" style="width:104px;white-space:nowrap;font-size:10px;color:'+(t.ev!=null&&t.ev>=1.14?'#ffb454':'var(--ink)')+'">'+(t.ev!=null?'EV '+(Math.floor(t.ev*100+1e-9)/100).toFixed(2):'')+(t.o!=null?' <span style="opacity:.6">'+t.o+'倍</span>':'')+'</span></div>'+
+      '<div style="margin:-5px 0 8px 46px;font:10px ui-monospace,Consolas,monospace;opacity:.85">'+(t.ev!=null?'<span style="color:'+(t.ev>=1.14?'#ffb454':'var(--ink)')+'">EV '+(Math.floor(t.ev*100+1e-9)/100).toFixed(2)+'</span> · ':'')+'T-4 '+(t.o!=null?t.o+'倍':'—')+' → 予測 '+(t.f!=null?t.f+'倍 <span style="color:'+(t.fr<1?'#ff8f8f':'#4fe08e')+'">×'+t.fr.toFixed(2)+'</span>':'—')+' → 確定 '+(t.c!=null?t.c+'倍 <span style="color:'+(t.r<1?'#ff8f8f':'#4fe08e')+'">×'+t.r.toFixed(2)+'</span>':'—')+'</div>';
   });
   return h;
 }

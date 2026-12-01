@@ -119,7 +119,7 @@ function stopVenueVideo(box){
  box.querySelector('.video-controls').hidden=true;
 }
 const predictionSorts=[['ev_desc','EV↓'],['ev_asc','EV↑'],['p_desc','推論↓'],['p_asc','推論↑'],['m_desc','市場↓'],['m_asc','市場↑'],['o_desc','T−4↓'],['o_asc','T−4↑'],['f_desc','予測↓'],['f_asc','予測↑'],['fr_desc','予測比↓'],['fr_asc','予測比↑'],['c_desc','確定↓'],['c_asc','確定↑'],['r_desc','確定比↓'],['r_asc','確定比↑'],['k_asc','組番↑'],['k_desc','組番↓']];
-const predictionState={sort:'p_desc',first:'0',second:'0'};
+const predictionState={sort:'ev_desc',first:'0',second:'0'};
 let predictionRace=null;
 const kumis=[];for(let a=1;a<=6;a++)for(let b=1;b<=6;b++)for(let c=1;c<=6;c++)if(a!==b&&a!==c&&b!==c)kumis.push(''+a+b+c);
 function predictionRows(r){

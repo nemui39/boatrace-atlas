@@ -2296,7 +2296,7 @@ function engOf(id,eng){var f=null;(RB[id]||[]).forEach(function(r){if(r.eng===en
 var wlScript={},wlShown={},wlType={};
 var ENGS=["seedavg10"];
 /* p_final 120通り: 並べ替え(EV/推論/市場/組番 × 昇順・降順。組番↑=123→654)と絞り込み(1着N / 1着N-2着M)。状態は画面全体で共通 */
-var P120={sort:"p_desc",f1:0,f2:0,data:{}};
+var P120={sort:"ev_desc",f1:0,f2:0,data:{}};
 var P120_SORTS=[["ev_desc","EV↓"],["ev_asc","EV↑"],["p_desc","推論↓"],["p_asc","推論↑"],["m_desc","市場↓"],["m_asc","市場↑"],["o_desc","T−4↓"],["o_asc","T−4↑"],["f_desc","予測↓"],["f_asc","予測↑"],["fr_desc","予測比↓"],["fr_asc","予測比↑"],["c_desc","確定↓"],["c_asc","確定↑"],["r_desc","確定比↓"],["r_asc","確定比↑"],["ix_asc","組番↑"],["ix_desc","組番↓"]];
 function p120Key(r){return String(r.id+"_"+r.eng).replace(/[^A-Za-z0-9_]/g,"_");}
 function p120Controls(){

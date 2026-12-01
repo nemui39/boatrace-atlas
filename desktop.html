@@ -2313,6 +2313,7 @@ function p120Controls(){
   }
   return h+sel("f1","1着")+sel("f2","2着")+'<span style="opacity:.6;margin-left:6px">(1着だけ・2着だけでも絞り込み可)</span></div>';
 }
+function px2(v){return v<100?(Math.round(v*100)/100).toFixed(2):v.toFixed(1);} // 予測価格の表示(100 倍未満は 2 桁)
 function p120Block(r,d2){
   var key=p120Key(r),bought={},plan={};
   (r.bets||[]).forEach(function(bt){bought[bt.k]=1;});
@@ -2342,6 +2343,7 @@ function p120List(key){
   });
   var h='<div class="dl" style="margin:0 0 6px;opacity:.7">'+f.length+'通り'+(P120.f1?' / 1着 '+P120.f1:'')+(P120.f2?' / 2着 '+P120.f2:'')+'</div><div class="bw-grid k" style="left:108px;right:236px">'+qg+'</div>';
   f.forEach(function(t,ri){
+    var evTxt=t.ev!=null?(Math.floor(t.ev*100+1e-9)/100).toFixed(2):'',verdict=t.b===1?'購入':(t.b===2?'予定':(t.ev!=null&&t.ev>=1&&t.ev<1.14?'床未満':''));
     var mark=t.b===1?'<span style="color:#4fe08e">●</span>':(t.b===2?'<span style="color:#ffb454">●</span>':'<span style="opacity:0">●</span>');
     h+='<div class="bw-row"><span class="val" style="width:24px;text-align:right;opacity:.6">'+(ri+1)+'</span>'+mark+kumiChips(t.k)+
       '<div class="bw-track">'+
@@ -2349,8 +2351,10 @@ function p120List(key){
         (t.m!=null?'<div title="市場の出現率" style="position:absolute;bottom:2px;height:35%;left:0;width:'+(t.m*100/qcap*100).toFixed(2)+'%;background:#8a96a8;opacity:.75"></div>':'')+
       '</div>'+
       '<span class="val" style="width:112px;white-space:nowrap;font-size:10px">'+(t.p*100).toFixed(2)+'%'+(t.m!=null?'<span style="color:'+(t.p>t.m?'#4fe08e':'#8a96a8')+'"> / '+(t.m*100).toFixed(2)+'%</span>':'')+'</span>'+
-      '<span class="val" style="width:104px;white-space:nowrap;font-size:10px;color:'+(t.ev!=null&&t.ev>=1.14?'#ffb454':'var(--ink)')+'">'+(t.ev!=null?'EV '+(Math.floor(t.ev*100+1e-9)/100).toFixed(2):'')+(t.o!=null?' <span style="opacity:.6">'+t.o+'倍</span>':'')+'</span></div>'+
-      '<div style="margin:-5px 0 8px 46px;font:10px ui-monospace,Consolas,monospace;opacity:.85">'+(t.ev!=null?'<span style="color:'+(t.ev>=1.14?'#ffb454':'var(--ink)')+'">EV '+(Math.floor(t.ev*100+1e-9)/100).toFixed(2)+'</span> · ':'')+'T-4 '+(t.o!=null?t.o+'倍':'—')+' → 予測 '+(t.f!=null?t.f+'倍 <span style="color:'+(t.fr<1?'#ff8f8f':'#4fe08e')+'">×'+t.fr.toFixed(2)+'</span>':'—')+' → 確定 '+(t.c!=null?t.c+'倍 <span style="color:'+(t.r<1?'#ff8f8f':'#4fe08e')+'">×'+t.r.toFixed(2)+'</span>':'—')+'</div>';
+      '<span class="val" style="width:104px;white-space:nowrap;font-size:10px;color:'+(t.ev!=null&&t.ev>=1.14?'#ffb454':'var(--ink)')+'">'+(t.ev!=null?'EV '+evTxt+' <span style="opacity:.7">'+verdict+'</span>':'')+'</span></div>'+
+      '<div style="margin:-5px 0 8px 46px;font:10px ui-monospace,Consolas,monospace;opacity:.85">'+
+        (t.ev!=null?'推論 '+(t.p*100).toFixed(2)+'% × '+(t.f!=null?'予測 '+px2(t.f):'T-4 '+t.o)+'倍 = <span style="color:'+(t.ev>=1.14?'#ffb454':'var(--ink)')+'">EV '+evTxt+'</span>'+(t.b?'':(t.ev>=1&&t.ev<1.14?'(床 1.14 未満 → 買わない)':''))+' ・ ':'')+
+        'オッズ T-4 '+(t.o!=null?t.o+'倍':'—')+' → 予測 '+(t.f!=null?px2(t.f)+'倍 <span style="color:'+(t.fr<1?'#ff8f8f':'#4fe08e')+'">×'+t.fr.toFixed(2)+'</span>':'—')+' → 確定 '+(t.c!=null?t.c+'倍 <span style="color:'+(t.r<1?'#ff8f8f':'#4fe08e')+'">×'+t.r.toFixed(2)+'</span>':'—')+'</div>';
   });
   return h;
 }

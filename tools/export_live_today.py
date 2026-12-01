@@ -386,7 +386,7 @@ def attach_a2(day, hd, races, now):
             d["m120"] = [round(float(x), 6) for x in inv / (inv.sum() or 1.0)]
             d["t5"] = [{"k": KUMI_ORDER_120[i], "p": round(float(pa[i]), 4)} for i in np.argsort(-pa)[:30]]
             if fh.shape == (120,):  # 予測価格(確定オッズの予測)。A2 の EV = 出現率 × 予測価格(本番の券の ev と一致を確認済み)
-                d["f120"] = [round(float(x), 1) if np.isfinite(x) and x > 0 else None for x in fh]
+                d["f120"] = [round(float(x), 3) if np.isfinite(x) and x > 0 else None for x in fh]  # 3 桁: 画面の EV(推論 × 予測価格)が本番の判定とずれないように(1 桁だと 8.07 → 8.1 で 1.136 が 1.14 に見えた)
             d["psrc"] = "A2+オリ展" if tilted else "A2"
             for k in ("s", "arms", "mev", "mevk", "mevo", "med", "p90"):  # 現行(win6 の強度・腕ごとの確率・現行の計算の EV)は出さない
                 d.pop(k, None)

@@ -309,7 +309,9 @@
     background:rgba(5,11,19,.94);border:1px solid var(--cyan-deep);border-left:2px solid var(--cyan);
     font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:var(--mut);
     line-height:1.75;animation:pipeIn .45s ease;
+    pointer-events:auto;cursor:pointer;
   }
+  .wlog:hover{border-color:var(--cyan);background:rgba(8,18,30,.97);}
   .wlog .wl-h{padding:6px 12px;border-bottom:1px solid var(--line);color:var(--cyan);
     font-size:10px;letter-spacing:.2em;display:flex;justify-content:space-between;gap:10px;}
   .wl-badge{color:var(--mut2);letter-spacing:.1em;}
@@ -2645,7 +2647,7 @@ function renderWorklog(nsec){
   if(ids!==wlIds){
     wlIds=ids;
     el.innerHTML=act.map(function(a){
-      return '<div class="wlog"><div class="wl-h"><span>'+a.s.v+" "+a.s.rno+'R ── <span style="color:'+(ENG_COLOR[a.eng]||"var(--cyan)")+'">'+(ENG_SHORT[a.eng]||a.eng)+'</span></span><span class="wl-badge"></span></div>'+
+      return '<div class="wlog" data-id="'+a.s.id+'" title="'+a.s.v+" "+a.s.rno+'R を開く"><div class="wl-h"><span>'+a.s.v+" "+a.s.rno+'R ── <span style="color:'+(ENG_COLOR[a.eng]||"var(--cyan)")+'">'+(ENG_SHORT[a.eng]||a.eng)+'</span></span><span class="wl-badge"></span></div>'+
         '<div class="wl-b">'+wlBody(a,nsec)+"</div></div>";
     }).join("");
   }else{
@@ -2846,6 +2848,15 @@ function diceStep(){
   dice.style.transform="rotate("+dR.toFixed(1)+"deg)";
   if(dFree)requestAnimationFrame(diceStep);
 }
+/* 計算中のウインドウをクリック → その場(地図の点をクリックしたときと同じ画面)を、そのレースを選んだ状態で開く */
+document.getElementById("worklog").addEventListener("click",function(e){
+  var w=e.target.closest(".wlog"),id=w&&w.getAttribute("data-id");
+  if(!id)return;
+  liveSel=id;lastDK="";
+  setHover(null);
+  openPipe();
+  renderLiveDetail(liveSel);
+});
 document.getElementById("live-feed").addEventListener("click",function(e){
   var row=e.target.closest(".lf-row");
   if(!row||!row.getAttribute("data-id"))return;

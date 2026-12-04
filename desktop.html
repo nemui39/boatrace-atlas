@@ -1591,10 +1591,11 @@ var GATE_JP={race_cancelled:"レース中止 ── 推論・購入なし",withd
 var GATE_S={race_cancelled:"中止",withdrawal_skip:"欠場・見送り",missing_processing_record:"処理記録なし",seedavg10_no_ticket:"券なし","blocked:sa10_deadline":"締切間際","blocked:sa10_cash_short":"資金不足","blocked:sa10_sender_blocked":"送信遮断","blocked:sa10_not_eligible":"対象外","blocked:sa10_error":"エラー","blocked:submitted_error":"送信失敗","blocked:submitted_failed":"送信失敗","blocked:submitted_timeout":"送信未確認","blocked:submit_error":"送信未確認",pending_submission:"送信確認中",outside_odds_bands:"帯域外",no_ev:"EV未達",observe:"観測",passes_bet_rules:"不採用",union3_no_ticket:"券なし","blocked:union3_deadline":"締切間際","blocked:union3_sender_blocked":"送信遮断","blocked:union3_blocked":"送信遮断","blocked:union3_rule_skip":"券なし","blocked:sa10_rule_skip":"A の対象なし",awaiting_dispatch:"判定待ち","blocked:no_receipt":"送信未確認"};
 var ENG_TAG={union3_formal_kl_projection_delta015:"UNION6",seedavg10:"SEEDAVG10"};
 /* 「A の対象なし」(現行の条件だけ通り、A は買わないレース)は当日フィードに出さない。集計・日程の帯・詳細のデータはそのまま(2026-11-16) */
-function feedHidden(r){return (r.verdict==="blocked:sa10_rule_skip"||r.verdict==="awaiting_dispatch")&&!(r.bets||[]).length;} /* awaiting_dispatch = 現行の条件だけ通り、A の判定がまだ届いていない間 */
+function feedHidden(r){return false;} /* 12/4: 0 枚のレースも数値つきで並べる(11/16 の「A の対象なし」を隠す処理は外した)。*/ /* awaiting_dispatch = 現行の条件だけ通り、A の判定がまだ届いていない間 */
 /* A2 の判定が届く前の行(現行の条件だけ先に「券なし」と出る)は、締切の 3 分後までは「計算中」と出す。届かないまま過ぎたら元の表示に戻る */
 function calcPending(r){
-  if(!r||r.verdict!=="seedavg10_no_ticket"||r.max_ev_src==="A2"||(r.bets||[]).length||r.win||!r.deadline)return false;
+  if(!r||(r.bets||[]).length||r.win||!r.deadline)return false;
+  if(r.verdict!=="awaiting_dispatch"&&(r.verdict!=="seedavg10_no_ticket"||r.max_ev_src==="A2"))return false;
   var dl=String(r.deadline).split(":"),n=new Date();
   return n.getHours()*3600+n.getMinutes()*60+n.getSeconds()<(+dl[0])*3600+(+dl[1])*60+180;
 }

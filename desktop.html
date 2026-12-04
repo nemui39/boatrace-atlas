@@ -1592,6 +1592,12 @@ var GATE_S={race_cancelled:"中止",withdrawal_skip:"欠場・見送り",missing
 var ENG_TAG={union3_formal_kl_projection_delta015:"UNION6",seedavg10:"SEEDAVG10"};
 /* 「A の対象なし」(現行の条件だけ通り、A は買わないレース)は当日フィードに出さない。集計・日程の帯・詳細のデータはそのまま(2026-11-16) */
 function feedHidden(r){return (r.verdict==="blocked:sa10_rule_skip"||r.verdict==="awaiting_dispatch")&&!(r.bets||[]).length;} /* awaiting_dispatch = 現行の条件だけ通り、A の判定がまだ届いていない間 */
+/* A2 の判定が届く前の行(現行の条件だけ先に「券なし」と出る)は、締切の 3 分後までは「計算中」と出す。届かないまま過ぎたら元の表示に戻る */
+function calcPending(r){
+  if(!r||r.verdict!=="seedavg10_no_ticket"||r.max_ev_src==="A2"||(r.bets||[]).length||r.win||!r.deadline)return false;
+  var dl=String(r.deadline).split(":"),n=new Date();
+  return n.getHours()*3600+n.getMinutes()*60+n.getSeconds()<(+dl[0])*3600+(+dl[1])*60+180;
+}
 function gateShort(v){
   if(!v)return "";
   if(GATE_S[v])return GATE_S[v];
@@ -1803,28 +1809,28 @@ function renderVenueInfo(jcd){
     '<div class="wmap-wrap"><img class="wmap" src="https://www.boatrace.jp/static_extra/pc/images/img_water1_'+jcd+'.png" alt="水面図" loading="lazy">'+
     "</div>";
 }
-/* 映像の枠は BOATCAST のライブのページをそのまま表示している。BOATCAST 側は、その場の全レースが終わったとき(と、30 秒ごとの
-   開催の一覧にその場が載っていない応答が 1 回でも返ったとき)にリプレイの選択へ移り、ライブへは戻らない。枠の中は別サイトで
-   BOTRACE からは読めないので、(1) レースの合間(締切の 8 分後)に 1 回ずつライブの URL を読み込み直し、(2) 表示中にその場の
-   最終レースが終わったら、次に締切が来る場の映像へ切り替える。開いた時点で終わっていた場(リプレイを見たい場合)には何もしない。 */
-var VL_GAP=480,VL_END=600,VL_AWAY=600;
+/* 映像の枠は BOATCAST のライブのページをそのまま表示している。BOATCAST 側は、開催の一覧の取得が 1 回でも失敗すると(30 秒ごと)、
+   また開いた直後の確認の取得が失敗すると、空のデータとして扱ってリプレイの選択へ移り、ライブへは戻らない。全レースの終了後も移る。
+   枠の中は別サイトで中身は読めないが、中にある枠の数(contentWindow.length)は外から数えられる: ライブは映像の枠が 1 つ、
+   リプレイの選択(と接続の失敗の画面)は 0。開催中の場で 0 が続いたらライブの URL を読み込み直す。
+   表示中にその場の最終レースが終わったら、次に締切が来る場の映像へ切り替える。開いた時点で終わっていた場(リプレイを見たい場合)には何もしない。 */
+var VL_END=600,VL_SETTLE=10000,VL_ZERO=6,VL_ZERO_HOVER=45;
 function vlPlan(sched,jcd,nsec){
-  var live=false,mark=0,next=null,nds=1e9;
+  var live=false,next=null,nds=1e9;
   for(var i=0;i<sched.length;i++){
     var s=sched[i];if(!s.dl)continue;
     var dl=s.dl.split(":"),ds=(+dl[0])*3600+(+dl[1])*60;
     if(+s.jcd===+jcd){
       if(ds+VL_END>nsec)live=true;
-      if(ds+VL_GAP<=nsec&&+s.rno>mark)mark=+s.rno;
     }else if(ds+120>=nsec&&ds<nds){nds=ds;next={jcd:s.jcd,name:s.v};}
   }
-  return {live:live,mark:mark,next:next};
+  return {live:live,next:next};
 }
-var vlLive=false,vlMark=0,vlOver=null,vlReq=null,vlHiddenAt=0;
+var vlLive=false,vlOver=null,vlReq=null,vlLoadAt=0,vlZero=0,vlHover=false;
 function vlNsec(){var n=new Date();return n.getHours()*3600+n.getMinutes()*60+n.getSeconds();}
 function vlReload(){
   var f=document.querySelector("#venue-live iframe");
-  if(f&&vlJcd)f.src="https://race.boatcast.jp/?jo="+vlJcd;
+  if(f&&vlJcd){f.src="https://race.boatcast.jp/?jo="+vlJcd;vlLoadAt=Date.now();vlZero=0;}
 }
 function vlTick(nsec){
   if(!pipeOpen||!vlJcd||!vlLive)return;
@@ -1838,14 +1844,18 @@ function vlTick(nsec){
     }
     return;
   }
-  if(p.mark>vlMark){vlMark=p.mark;vlReload();}
+  /* 読み込みが落ち着くまで待つ。枠の上にカーソルがある間は、中でリプレイを選んでいる途中かもしれないので長めに待つ */
+  var f=document.querySelector("#venue-live iframe"),n=-1;
+  if(!f||document.hidden||Date.now()-vlLoadAt<VL_SETTLE){vlZero=0;return;}
+  try{n=f.contentWindow.length;}catch(e){n=-1;}
+  if(n===0){if(++vlZero>=(vlHover?VL_ZERO_HOVER:VL_ZERO))vlReload();}else vlZero=0;
 }
-document.addEventListener("visibilitychange",function(){
-  /* 長く裏に回していたタブに戻ったときは、合間を待たずに 1 回読み込み直す */
-  if(document.hidden){vlHiddenAt=Date.now();return;}
-  if(vlHiddenAt&&Date.now()-vlHiddenAt>VL_AWAY*1000&&pipeOpen&&vlJcd&&vlLive)vlReload();
-  vlHiddenAt=0;
-});
+(function(){
+  var el=document.getElementById("venue-live");
+  if(!el)return;
+  el.addEventListener("mouseenter",function(){vlHover=true;});
+  el.addEventListener("mouseleave",function(){vlHover=false;});
+})();
 function updateVenueLive(jcd,name){
   var el=document.getElementById("venue-live");
   if(!el)return;
@@ -1861,7 +1871,7 @@ function updateVenueLive(jcd,name){
     return;
   }
   vlJcd=jcd;
-  var p0=vlPlan(SCHED,jcd,vlNsec());vlLive=p0.live;vlMark=p0.mark;
+  vlLive=vlPlan(SCHED,jcd,vlNsec()).live;vlLoadAt=Date.now();vlZero=0;
   var url="https://race.boatcast.jp/?jo="+jcd;
   el.innerHTML='<div class="vl-head"><span><span class="lb-dot"></span>LIVE \u2500 <span class="vl-name">'+name+'</span>'+
     (vlOver&&vlOver.ended?'<span class="vl-auto">'+vlOver.ended+' \u7d42\u4e86 \u2192 \u81ea\u52d5\u5207\u66ff</span>':"")+'</span>'+
@@ -2266,10 +2276,10 @@ function loadLive(){
     var rows=feed.slice().reverse().map(function(r){
       var vfull=(r.bets.length?
         "BET "+r.bets.map(function(b){return fmtK(b.k)+"("+b.ev+")";}).join(" "):
-        "\u898b\u9001\u308a "+(GATE_JP[r.verdict]||r.verdict)+(r.max_ev?" / maxEV "+r.max_ev:"")).replace(/"/g,"");
+        (calcPending(r)?"\u8a08\u7b97\u4e2d \u2500 A2 \u306e\u5224\u5b9a\u5f85\u3061":"\u898b\u9001\u308a "+(GATE_JP[r.verdict]||r.verdict)+(r.max_ev?" / maxEV "+r.max_ev:""))).replace(/"/g,"");
       var v=r.bets.length?
         '<span class="g">BET</span> '+r.bets.map(function(b){return kumiChips(b.k,"f");}).join(""):
-        gateShort(r.verdict)+(r.max_ev?" \u2500 EV"+r.max_ev:"");
+        (calcPending(r)?'<span style="color:var(--amber)">\u8a08\u7b97\u4e2d\u2026</span>':gateShort(r.verdict)+(r.max_ev?" \u2500 EV"+r.max_ev:""));
       var pnl=(r.pnl!=null)?
         '<span class="'+(r.pnl>0?"g":(r.pnl<0?"r":""))+'">'+(r.ret?"\u8fd4 ":"")+(r.prov?"\u2248":"")+(r.pnl>=0?"+":"")+r.pnl+"</span>":
         (r.bets.length?"\u7d50\u679c\u5f85\u3061":"");

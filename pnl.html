@@ -67,6 +67,10 @@
     padding:6px 8px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none;}
   th:first-child,td:first-child{text-align:left;}
   th.sorted{color:var(--cyan);}
+  td small{display:block;color:var(--mut);font-size:10.5px;margin-top:1px;}
+  #seg-table td{vertical-align:top;padding-top:7px;padding-bottom:7px;}
+  #seg-table th:nth-child(2),#seg-table td:nth-child(2){text-align:left;white-space:normal;min-width:190px;}
+  #seg-table table{font-size:11.5px;}
   td{padding:5px 8px;text-align:right;border-bottom:1px solid #0b1522;white-space:nowrap;}
   tr.click{cursor:pointer;} tr.click:hover td{background:#0b1726;}
   tr.sel td{background:#0d2134;}
@@ -128,6 +132,15 @@
     <div class="chart"><canvas id="c-day" height="190"></canvas></div>
   </div>
 
+  <div class="card" id="segcard">
+    <h2>買い方と節目ごとの成績</h2>
+    <div class="hint">節目(グラフの縦の破線)からその次の節目の前日までを 1 つの区間として集計。橙は資金の台帳の増額(掛金の規模が上がるので、区間どうしは円より回収率で比べる)。
+      回収率の幅は日を入れ替えて 2,000 回引き直した 95% の範囲(日ごとのばらつきから見た不確かさ)。行をクリックするとその区間に絞り込む。</div>
+    <div class="legend"><span><i style="background:var(--cyan);height:8px;width:8px;border-radius:50%"></i>区間の回収率</span><span><i style="background:var(--mut)"></i>95% の幅</span><span><i style="background:var(--mut2)"></i>100%(損益 0)</span></div>
+    <div class="chart"><canvas id="c-seg" height="300"></canvas></div>
+    <div class="tblwrap" id="seg-table" style="max-height:none;margin-top:10px"></div>
+  </div>
+
   <div class="card" id="daycard">
     <h2 id="day-title">日ごとの明細</h2>
     <div class="hint" id="day-hint">日を選ぶとレースごとの明細を出します(9/26 以降)。</div>
@@ -146,17 +159,10 @@
       <div class="tblwrap" id="venue-table"></div>
     </div>
   </div>
-  <div class="grid2">
-    <div class="card">
-      <h2>大きな的中</h2>
-      <div class="hint">選んだ期間の払戻の上位 15 レース。</div>
-      <div class="tblwrap" id="top-table"></div>
-    </div>
-    <div class="card">
-      <h2>買い方と節目</h2>
-      <div class="hint">グラフの縦の破線。橙は資金の台帳の増額(掛金の規模が上がる)。</div>
-      <div class="tblwrap" id="ms-table"></div>
-    </div>
+  <div class="card">
+    <h2>大きな的中</h2>
+    <div class="hint">選んだ期間の払戻の上位 15 レース。</div>
+    <div class="tblwrap" id="top-table"></div>
   </div>
 
   <div class="note" id="note"></div>
@@ -494,11 +500,86 @@ function drawTop(R){
     {k:'s',l:'買った額',f:e=>yen(e.s)},{k:'p',l:'払戻',f:e=>'<span class="pos">'+yen(e.p)+'</span>'+(e.prov?'<span class="tag a">暫定</span>':'')}],rows,
     {empty:'この期間にレースごとの的中の記録はありません',rowCls:()=>'click',onRow:e=>selectDay(e.d)});
 }
-function drawMilestones(){
-  const rows=(H.milestones||[]).slice().reverse();
-  table($('ms-table'),[{k:'d',l:'日',f:m=>dstr(m.d)},{k:'label',l:'内容',f:m=>esc(m.label)+(m.kind==='capital'?'<span class="tag a">増額</span>':'')}],rows,
-    {rowCls:()=>'click',onRow:m=>{st.from=null;st.to=null;st.range='all';selectDay(DAYS.find(d=>d.d>=m.d)?.d||null);render();}});
+/* ---------- 買い方と節目ごとの区間 ---------- */
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function bootRoi(days,n){
+  // 日を単位に引き直す(同じ日のレースは一緒に動かす)。乱数の種は固定して、読み込み直しても幅が揺れないようにする
+  const xs=days.filter(d=>d.s>0); if(xs.length<3)return null;
+  const R=rng(xs.length*7919+xs[0].s), out=[];
+  for(let b=0;b<n;b++){let S=0,P=0;for(let k=0;k<xs.length;k++){const d=xs[(R()*xs.length)|0];S+=d.s;P+=d.p;}out.push(S?P/S*100:100);}
+  out.sort((a,b)=>a-b); return [out[Math.floor(n*.025)],out[Math.floor(n*.975)]];
 }
+function segments(){
+  const ms=(H.milestones||[]).slice().sort((a,b)=>a.d<b.d?-1:1); const last=DAYS.length?DAYS[DAYS.length-1].d:null;
+  const out=[];
+  ms.forEach((m,i)=>{
+    const a=m.d, nx=ms[i+1]; let b=last;
+    if(nx){const x=dayDate(nx.d);x.setDate(x.getDate()-1);b=x.getFullYear()+String(x.getMonth()+1).padStart(2,'0')+String(x.getDate()).padStart(2,'0');}
+    const days=DAYS.filter(d=>d.d>=a&&d.d<=b), ev=EV.filter(e=>e.d>=a&&e.d<=b);
+    if(!days.length)return;
+    const k=stats({ev,days});
+    const raceEv=ev.filter(e=>e.kind==='race');
+    const odds=raceEv.filter(e=>e.p>0&&e.r.o).map(e=>e.r.o).sort((x,y)=>x-y);
+    const med=odds.length?odds[Math.floor(odds.length/2)]:null;
+    const tickets=raceEv.reduce((t,e)=>t+(e.r.n||0),0);
+    const sd=(()=>{const v=days.map(d=>d.pnl),mu=v.reduce((x,y)=>x+y,0)/v.length;return Math.sqrt(v.reduce((x,y)=>x+(y-mu)*(y-mu),0)/Math.max(1,v.length-1));})();
+    out.push(Object.assign(k,{m,a,b:days[days.length-1].d,days,ci:bootRoi(days,2000),roi:k.s?k.p/k.s*100:null,
+      perDay:k.pnl/days.length,sd,odds,med,avgOdds:odds.length?odds.reduce((x,y)=>x+y,0)/odds.length:null,
+      tickets,perRaceStake:raceEv.length?k.s/raceEv.length:null,perRaceTickets:raceEv.length?tickets/raceEv.length:null,
+      prov:days.some(d=>d.prov),incomplete:days.filter(d=>d.incomplete).length,dayLevel:!raceEv.length}));
+  });
+  return out;
+}
+let SEG=[],SEGP={};
+function drawSegChart(){
+  const cv=$('c-seg'); const n=SEG.length; cv.setAttribute('height',String(Math.max(120,n*30+40)));
+  const {g,w,h}=prep(cv); const mono=getComputedStyle(document.body).getPropertyValue('--mono');
+  const narrow=w<700, Lw=narrow?150:330, L=Lw+10, Rr=w-70, T=10, B=h-24, rowH=(B-T)/n;
+  const vals=SEG.flatMap(s=>s.ci?[s.ci[0],s.ci[1]]:[s.roi||100]);
+  let lo=Math.min(60,...vals), hi=Math.max(140,...vals); lo=Math.floor(lo/20)*20; hi=Math.ceil(hi/20)*20;
+  const x=v=>L+(v-lo)/(hi-lo)*(Rr-L);
+  g.font='10px '+mono; g.textAlign='center'; g.textBaseline='top';
+  for(let v=lo;v<=hi;v+=hi-lo>200?50:20){g.strokeStyle=v===100?COL.mut2:COL.grid;g.lineWidth=v===100?1.5:1;g.beginPath();g.moveTo(Math.round(x(v))+.5,T);g.lineTo(Math.round(x(v))+.5,B);g.stroke();
+    g.fillStyle=COL.mut;g.fillText(v+'%',x(v),B+6);}
+  const [ra,rb]=rangeDays();
+  SEG.slice().reverse().forEach((sg,i)=>{
+    const yc=T+rowH*(i+.5); sg._y=yc;
+    if(st.from===sg.a&&st.to===sg.b){g.fillStyle='rgba(18,58,82,.45)';g.fillRect(0,yc-rowH/2,w,rowH);}
+    g.textAlign='left';g.textBaseline='middle';
+    g.fillStyle=sg.m.kind==='capital'?COL.amber:COL.ink2;g.font='11px '+mono;
+    const lab=md(sg.a)+(sg.b!==sg.a?'〜'+md(sg.b):'');
+    g.fillText(lab,0,yc); g.font='11.5px sans-serif'; g.fillStyle=COL.ink2;
+    let t=sg.m.label; const maxw=Lw-(narrow?0:86); if(!narrow){while(g.measureText(t).width>maxw&&t.length>2)t=t.slice(0,-2)+'…';g.fillText(t,86,yc);}
+    if(sg.ci){g.strokeStyle=COL.mut;g.lineWidth=2;g.beginPath();g.moveTo(x(sg.ci[0]),yc);g.lineTo(x(sg.ci[1]),yc);g.stroke();
+      g.beginPath();g.moveTo(x(sg.ci[0]),yc-4);g.lineTo(x(sg.ci[0]),yc+4);g.moveTo(x(sg.ci[1]),yc-4);g.lineTo(x(sg.ci[1]),yc+4);g.stroke();}
+    if(sg.roi!=null){g.fillStyle=sg.roi>=100?COL.win:COL.lose;g.strokeStyle='#070d16';g.lineWidth=2;g.beginPath();g.arc(x(Math.max(lo,Math.min(hi,sg.roi))),yc,5,0,7);g.fill();g.stroke();
+      g.fillStyle=COL.ink;g.font='bold 10.5px '+mono;g.textAlign='left';g.fillText(pct(sg.roi)+(sg.prov?'*':''),Rr+8,yc);}
+  });
+  SEGP={L,Rr,T,B,rowH,x};
+}
+function drawSegTable(){
+  const cur=r=>st.from===r.a&&st.to===r.b;
+  const rows=SEG.slice().reverse();
+  table($('seg-table'),[
+    {k:'a',l:'区間',f:r=>dstr(r.a)+(r.b!==r.a?' 〜 '+md(r.b):'')+'<small>'+r.ndays+' 日'+(r.prov?'・当日の暫定を含む':'')+'</small>'},
+    {k:'m',l:'買い方・節目',f:r=>esc(r.m.label)+(r.m.kind==='capital'?'<span class="tag a">増額</span>':'')+(r.dayLevel?'<small>日ごとの報告(レースの内訳なし)</small>':'')+(r.incomplete?'<small style="color:var(--amber)">精算の欠けがある日 '+r.incomplete+' 日</small>':'')},
+    {k:'pnl',l:'損益',f:r=>'<span class="'+cls(r.pnl)+'">'+syen(r.pnl)+'</span><small>1 日あたり '+syen(r.perDay)+'</small>'},
+    {k:'roi',l:'回収率',f:r=>roiCell(r.p,r.s)+'<small>'+(r.ci?'95%: '+r.ci[0].toFixed(0)+'〜'+r.ci[1].toFixed(0)+'%':'日数が少なく幅なし')+'</small>'},
+    {k:'s',l:'買った額 / 払戻',f:r=>yen(r.s)+'<small>'+yen(r.p)+'</small>'},
+    {k:'plus',l:'プラスの日',f:r=>r.plus+' / '+r.ndays+'<small>'+pct(r.plus/r.ndays*100)+'</small>'},
+    {k:'sd',l:'日の損益のばらつき',f:r=>(r.ndays>1?'σ '+yen(r.sd):'--')+'<small>最高 '+syen(r.best.pnl)+' / 最悪 '+syen(r.worst.pnl)+'</small>'},
+    {k:'mdd',l:'最大の落ち込み',f:r=>'<span class="'+(r.mdd<0?'neg':'')+'">'+syen(r.mdd)+'</span><small>区間の中で</small>'},
+    {k:'races',l:'レース・的中',f:r=>r.races?r.races+' R<small>的中 '+r.hitR+'('+pct(r.hitR/r.races*100)+')</small>':'--<small>'+r.bets+' 点</small>'},
+    {k:'pr',l:'1 レースあたり',f:r=>r.perRaceStake!=null?yen(r.perRaceStake)+'<small>'+r.perRaceTickets.toFixed(1)+' 点</small>':'--'},
+    {k:'odds',l:'的中のオッズ',f:r=>r.med!=null?'中央 '+r.med.toFixed(1)+'倍<small>平均 '+r.avgOdds.toFixed(1)+'倍・'+r.odds.length+' 本</small>':'--'},
+    {k:'max',l:'最大の払戻',f:r=>r.maxHit?yen(r.maxHit.p)+'<small>'+md(r.maxHit.d)+' '+esc(r.maxHit.r.v)+' '+r.maxHit.r.r+'R</small>':'--'}],rows,
+    {rowCls:r=>'click'+(cur(r)?' sel':''),onRow:r=>focusSeg(r)});
+}
+function focusSeg(r){
+  if(st.from===r.a&&st.to===r.b){st.from=st.to=null;}else{st.from=r.a;st.to=r.b;}
+  render(); window.scrollTo({top:0,behavior:'smooth'});
+}
+function drawSegs(){SEG=segments();drawSegChart();drawSegTable();}
 function selectDay(d){
   st.day=d; drawDayTable(); drawDays(inRange());
   if(d)$('daycard').scrollIntoView({behavior:'smooth',block:'nearest'});
@@ -529,7 +610,7 @@ function render(){
   document.querySelectorAll('#seg-x button').forEach(b=>b.classList.toggle('on',b.dataset.x===st.x));
   document.querySelectorAll('#seg-y button').forEach(b=>b.classList.toggle('on',b.dataset.y===st.y));
   const R=inRange();
-  drawKpis(R);drawMain(R);drawDD(R);drawDays(R);drawMonths(R);drawVenues(R);drawTop(R);drawDayTable();
+  drawKpis(R);drawMain(R);drawDD(R);drawDays(R);drawSegs();drawMonths(R);drawVenues(R);drawTop(R);drawDayTable();
 }
 
 /* ---------- 操作 ---------- */
@@ -598,6 +679,18 @@ cdy.addEventListener('mousemove',ev=>{
 cdy.addEventListener('mouseleave',hideTip);
 cdy.addEventListener('click',ev=>{const d=dayAt(ev.offsetX);if(d)selectDay(d.d);});
 
+const cg=$('c-seg');
+const segAt=y=>SEG.find(s=>s._y!=null&&Math.abs(s._y-y)<=SEGP.rowH/2)||null;
+cg.addEventListener('mousemove',ev=>{
+  const sg=segAt(ev.offsetY); if(!sg){hideTip();cg.style.cursor='default';return;} cg.style.cursor='pointer';
+  showTip(ev,'<div class="h">'+dstr(sg.a)+(sg.b!==sg.a?' 〜 '+dstr(sg.b):'')+'</div><div style="margin-bottom:3px">'+esc(sg.m.label)+'</div>'+
+    row('回収率',pct(sg.roi))+row('95% の幅',sg.ci?sg.ci[0].toFixed(1)+'〜'+sg.ci[1].toFixed(1)+'%':'--')+
+    row('損益','<b class="'+cls(sg.pnl)+'">'+syen(sg.pnl)+'</b>')+row('日数・プラスの日',sg.ndays+' 日・'+sg.plus+' 日')+
+    (sg.races?row('レース・的中',sg.races+' R・'+sg.hitR):'')+'<div style="color:var(--mut);margin-top:3px">クリックでこの区間に絞り込む</div>');
+});
+cg.addEventListener('mouseleave',hideTip);
+cg.addEventListener('click',ev=>{const sg=segAt(ev.offsetY);if(sg)focusSeg(sg);});
+
 let rt=null; window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(render,120);});
 
 /* ---------- 読み込み ---------- */
@@ -606,7 +699,7 @@ async function load(first){
     const [h,l]=await Promise.all([fetch('/data/pnl_history.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('pnl_history '+r.status);return r.json();}),
       fetch('/data/live_today.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)]);
     H=h;LIVE=l;build();
-    if(first){st.day=DAYS.length?DAYS[DAYS.length-1].d:null;drawMilestones();}
+    if(first){st.day=DAYS.length?DAYS[DAYS.length-1].d:null;}
     render();
     $('note').innerHTML='<b>精算のしかた</b>: 9/26 以降は購入記録(レースごとの券と金額)に公式の払戻を当てて計算。返還(返還艇を含む券・レース不成立)は買った額にも払戻にも入れない。'+
       '9/25 以前は日ごとの報告の精算済みの額で、紙上だけの買い方(送信なし)は除外。8/8〜8/24・9/2〜9/4 は報告の精算額が買った額より少ない日があり、橙の印を付けた。<br>'+

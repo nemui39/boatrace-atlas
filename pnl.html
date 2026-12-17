@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/lamp/icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>TITANBICUS — 実弾の収益曲線</title>
+<style>
+  :root{
+    --bg:#04070d; --panel:#070d16; --ink:#eaf3fa; --ink2:#b7c7d6; --mut:#6b8199; --mut2:#3d5063;
+    --cyan:#5cd6ff; --cyan-deep:#123a52; --amber:#ffb454; --line:#14243a; --grid:#0e1a2a;
+    --win:#4fe08e; --lose:#ff7272;
+    --mono:ui-monospace,SFMono-Regular,Consolas,"Courier New",monospace;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box;}
+  *{scrollbar-width:thin;scrollbar-color:var(--cyan-deep) transparent;}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic","Meiryo",sans-serif;}
+  a{color:var(--cyan);}
+  .wrap{max-width:1480px;margin:0 auto;padding:26px 28px 60px;}
+  header{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-bottom:18px;}
+  .eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.38em;color:var(--cyan);opacity:.85;margin-bottom:8px;}
+  h1{margin:0;font-size:clamp(22px,2.6vw,32px);font-weight:900;letter-spacing:.18em;}
+  .sub{margin-top:8px;font-size:12px;color:var(--mut);letter-spacing:.08em;line-height:1.7;}
+  .back{font-family:var(--mono);font-size:11px;letter-spacing:.2em;text-decoration:none;border:1px solid var(--cyan-deep);
+    padding:9px 16px;color:var(--ink);background:rgba(5,11,19,.85);}
+  .back:hover{border-color:var(--cyan);color:var(--cyan);}
+
+  /* 操作の列(期間・横軸・縦軸)は 1 行にまとめてグラフの上に置く */
+  .controls{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin:4px 0 16px;}
+  .seg{display:inline-flex;border:1px solid var(--line);}
+  .seg button{background:transparent;border:0;border-right:1px solid var(--line);color:var(--mut);cursor:pointer;
+    font-family:var(--mono);font-size:11px;letter-spacing:.08em;padding:8px 12px;}
+  .seg button:last-child{border-right:0;}
+  .seg button:hover{color:var(--ink);}
+  .seg button.on{background:var(--cyan-deep);color:var(--ink);}
+  .seglbl{font-family:var(--mono);font-size:9.5px;letter-spacing:.26em;color:var(--mut);margin-right:8px;}
+  .rangeinfo{font-family:var(--mono);font-size:11px;color:var(--ink2);margin-left:auto;}
+
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px;}
+  .kpi{border:1px solid var(--line);background:var(--panel);padding:11px 14px 12px;position:relative;}
+  .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:#2a3a4e;}
+  .kpi .l{font-family:var(--mono);font-size:9.5px;letter-spacing:.22em;color:var(--mut);}
+  .kpi .v{font-family:var(--mono);font-size:21px;font-weight:700;margin-top:5px;font-variant-numeric:tabular-nums;}
+  .kpi .n{font-size:10.5px;color:var(--mut);margin-top:3px;font-variant-numeric:tabular-nums;}
+  .pos{color:var(--win);} .neg{color:var(--lose);}
+
+  .card{border:1px solid var(--line);background:var(--panel);padding:14px 16px 12px;margin-bottom:14px;position:relative;}
+  .card h2{margin:0 0 2px;font-size:13px;letter-spacing:.14em;font-weight:700;}
+  .card .hint{font-size:11px;color:var(--mut);margin-bottom:8px;}
+  .chart{position:relative;width:100%;}
+  .chart canvas{display:block;width:100%;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  @media(max-width:1100px){.grid2{grid-template-columns:1fr;}}
+
+  #tip{position:fixed;z-index:20;pointer-events:none;background:rgba(4,8,14,.96);border:1px solid var(--cyan-deep);
+    padding:9px 12px;font-size:11.5px;line-height:1.6;min-width:180px;display:none;font-variant-numeric:tabular-nums;}
+  #tip .h{font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:var(--cyan);margin-bottom:3px;}
+  #tip .r{display:flex;justify-content:space-between;gap:16px;}
+  #tip .r span:first-child{color:var(--mut);}
+
+  table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;}
+  th{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--mut);font-weight:400;text-align:right;
+    padding:6px 8px;border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none;}
+  th:first-child,td:first-child{text-align:left;}
+  th.sorted{color:var(--cyan);}
+  td{padding:5px 8px;text-align:right;border-bottom:1px solid #0b1522;white-space:nowrap;}
+  tr.click{cursor:pointer;} tr.click:hover td{background:#0b1726;}
+  tr.sel td{background:#0d2134;}
+  .tblwrap{max-height:420px;overflow:auto;}
+  .tag{display:inline-block;font-family:var(--mono);font-size:9px;letter-spacing:.12em;border:1px solid var(--mut2);
+    color:var(--ink2);padding:0 5px;margin-left:6px;vertical-align:1px;}
+  .tag.a{border-color:#7a5a2a;color:var(--amber);}
+  .note{font-size:11px;color:var(--mut);line-height:1.8;margin-top:18px;}
+  .note b{color:var(--ink2);font-weight:400;}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:10px;color:var(--ink2);margin:2px 0 6px;}
+  .legend i{display:inline-block;width:14px;height:2px;vertical-align:3px;margin-right:6px;}
+  .legend i.dash{background:repeating-linear-gradient(90deg,var(--amber) 0 4px,transparent 4px 7px);}
+  .empty{color:var(--mut);font-size:12px;padding:16px 0;}
+  #err{display:none;color:var(--lose);font-size:12px;margin:10px 0;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">TITANBICUS ── LIVE P&amp;L LEDGER</div>
+      <h1>実弾の収益曲線</h1>
+      <div class="sub">実際に買った 3 連単の損益。5/31〜9/25 は日ごとの報告、9/26 からはレースごとの購入記録を公式の払戻で精算した値。<br>
+        当日分は確定前の暫定値(<span style="color:var(--amber)">点線</span>)。資金の残高は出さず、損益・買った額・払戻だけを示します。</div>
+    </div>
+    <a class="back" href="/desktop.html">← LIVE MONITOR</a>
+  </header>
+  <div id="err"></div>
+
+  <div class="controls">
+    <div><span class="seglbl">期間</span><span class="seg" id="seg-range">
+      <button data-r="all">全期間</button><button data-r="race">9/26〜</button><button data-r="90">90日</button>
+      <button data-r="30">30日</button><button data-r="7">7日</button><button data-r="1">当日</button></span></div>
+    <div><span class="seglbl">横軸</span><span class="seg" id="seg-x">
+      <button data-x="time">日時</button><button data-x="seq">レース順</button></span></div>
+    <div><span class="seglbl">縦軸</span><span class="seg" id="seg-y">
+      <button data-y="pnl">累計損益</button><button data-y="roi">累計回収率</button></span></div>
+    <div class="rangeinfo" id="rangeinfo"></div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card">
+    <h2 id="main-title">累計損益</h2>
+    <div class="hint">ドラッグで期間を絞り込み、ダブルクリックで戻す。点をクリックするとその日のレース一覧へ。</div>
+    <div class="legend" id="main-legend"></div>
+    <div class="chart"><canvas id="c-main" height="380"></canvas></div>
+  </div>
+
+  <div class="card">
+    <h2>最高値からの落ち込み</h2>
+    <div class="hint">その時点までの累計損益の最高値との差(円)。期間の始まりを 0 として測る。</div>
+    <div class="chart"><canvas id="c-dd" height="150"></canvas></div>
+  </div>
+
+  <div class="card">
+    <h2>日ごとの損益</h2>
+    <div class="hint">棒をクリックするとその日のレース一覧へ。</div>
+    <div class="chart"><canvas id="c-day" height="190"></canvas></div>
+  </div>
+
+  <div class="card" id="daycard">
+    <h2 id="day-title">日ごとの明細</h2>
+    <div class="hint" id="day-hint">日を選ぶとレースごとの明細を出します(9/26 以降)。</div>
+    <div class="tblwrap" id="day-table"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>月ごとの成績</h2>
+      <div class="hint">選んだ期間の中の月。</div>
+      <div class="tblwrap" id="month-table"></div>
+    </div>
+    <div class="card">
+      <h2>場ごとの成績</h2>
+      <div class="hint">レースごとの記録がある期間だけ(9/26〜)。見出しで並べ替え。</div>
+      <div class="tblwrap" id="venue-table"></div>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h2>大きな的中</h2>
+      <div class="hint">選んだ期間の払戻の上位 15 レース。</div>
+      <div class="tblwrap" id="top-table"></div>
+    </div>
+    <div class="card">
+      <h2>買い方と節目</h2>
+      <div class="hint">グラフの縦の破線。橙は資金の台帳の増額(掛金の規模が上がる)。</div>
+      <div class="tblwrap" id="ms-table"></div>
+    </div>
+  </div>
+
+  <div class="note" id="note"></div>
+</div>
+<div id="tip"></div>
+
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const yen=v=>(v<0?'−':'')+'¥'+Math.abs(Math.round(v)).toLocaleString('ja-JP');
+const syen=v=>(v>0?'+':v<0?'−':'±')+'¥'+Math.abs(Math.round(v)).toLocaleString('ja-JP');
+const pct=v=>isFinite(v)?v.toFixed(1)+'%':'--';
+const cls=v=>v>0?'pos':v<0?'neg':'';
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dstr=d=>d.slice(0,4)+'/'+d.slice(4,6)+'/'+d.slice(6,8);
+const md=d=>(+d.slice(4,6))+'/'+(+d.slice(6,8));
+const hm=t=>t==null?'--:--':String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+const WD='日月火水木金土';
+const dayDate=d=>new Date(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6,8));
+const dayMs=(d,t)=>dayDate(d).getTime()+(t==null?21*60:t)*60000;
+const COL={cyan:'#5cd6ff',win:'#4fe08e',lose:'#ff7272',amber:'#ffb454',mut:'#6b8199',mut2:'#3d5063',grid:'#0e1a2a',line:'#14243a',ink:'#eaf3fa',ink2:'#b7c7d6'};
+
+let H=null, LIVE=null;
+let EV=[];          // 時系列の出来事(レース、または日の単位)
+let DAYS=[];        // 日の集計
+const st={range:'all', x:'time', y:'pnl', from:null, to:null, day:null, vsort:{k:'pnl',d:-1}};
+
+/* ---------- データの組み立て ---------- */
+function build(){
+  const byDay={};
+  for(const r of H.races){(byDay[r.id.slice(0,8)]=byDay[r.id.slice(0,8)]||[]).push(r);}
+  EV=[]; DAYS=[];
+  for(const d of H.daily){
+    const day={d:d.d,src:d.src,s:d.stake,p:d.payout,pnl:d.pnl,bets:d.bets,engines:d.engines,incomplete:d.incomplete,
+      unsettled:d.unsettled,races:d.races||null,hitRaces:d.hit_races,prov:false};
+    DAYS.push(day);
+    if(d.src==='race'&&byDay[d.d]){
+      for(const r of byDay[d.d].slice().sort((a,b)=>(a.t||0)-(b.t||0)))
+        EV.push({kind:'race',d:d.d,t:r.t,ms:dayMs(d.d,r.t),s:r.s,p:r.p,r});
+    }else{
+      EV.push({kind:'day',d:d.d,t:null,ms:dayMs(d.d,null),s:d.stake,p:d.payout,day});
+    }
+  }
+  // 当日(暫定): live_today.json の確定済みでない損益も含めて足す(観測専用のエンジンは除く)
+  if(LIVE&&LIVE.date&&!DAYS.some(x=>x.d===LIVE.date)){
+    const rs=(LIVE.races||[]).filter(r=>!r.obs&&r.bets&&r.bets.length&&r.pnl!=null);
+    if(rs.length){
+      const toT=s=>{const m=/^(\d+):(\d+)/.exec(s||'');return m?(+m[1])*60+(+m[2]):null;};
+      let S=0,P=0,hit=0,n=0; const list=[];
+      for(const r of rs){
+        const s=r.bets.reduce((a,b)=>a+(b.stake||0),0), p=s+r.pnl; S+=s;P+=p;n+=r.bets.length; if(r.hit)hit++;
+        const best=r.hit?r.bets.find(b=>r.win&&b.k===r.win.replace(/-/g,'')):null;
+        const jr={id:r.id,v:r.venue,r:r.rno,t:toT(r.deadline),n:r.bets.length,s,p,h:r.hit?1:0,w:(r.win||'').replace(/-/g,'')||null,
+          k:best?best.k:undefined,prov:true};
+        if(r.hit&&best&&best.stake)jr.o=Math.round((p/best.stake)*10)/10;
+        list.push(jr);
+      }
+      list.sort((a,b)=>(a.t||0)-(b.t||0));
+      const day={d:LIVE.date,src:'race',s:S,p:P,pnl:P-S,bets:n,engines:['LIVE'],incomplete:false,unsettled:0,races:list.length,hitRaces:hit,prov:true,list};
+      DAYS.push(day);
+      for(const r of list)EV.push({kind:'race',d:LIVE.date,t:r.t,ms:dayMs(LIVE.date,r.t),s:r.s,p:r.p,r,prov:true});
+    }
+  }
+  EV.forEach((e,i)=>e.i=i);
+}
+function raceList(d){
+  const day=DAYS.find(x=>x.d===d); if(!day)return null;
+  if(day.list)return day.list;
+  if(day.src!=='race')return null;
+  return H.races.filter(r=>r.id.startsWith(d)).sort((a,b)=>(a.t||0)-(b.t||0));
+}
+
+/* ---------- 期間 ---------- */
+function rangeDays(){
+  const all=DAYS.map(d=>d.d); if(!all.length)return [null,null];
+  const last=all[all.length-1];
+  if(st.from&&st.to)return [st.from,st.to];
+  const back=n=>{const x=dayDate(last);x.setDate(x.getDate()-(n-1));return x.getFullYear()+String(x.getMonth()+1).padStart(2,'0')+String(x.getDate()).padStart(2,'0');};
+  switch(st.range){
+    case 'race':return [H.race_level_from,last];
+    case '90':return [back(90),last];
+    case '30':return [back(30),last];
+    case '7':return [back(7),last];
+    case '1':return [last,last];
+    default:return [all[0],last];
+  }
+}
+function inRange(){
+  const [a,b]=rangeDays();
+  return {a,b,ev:EV.filter(e=>e.d>=a&&e.d<=b),days:DAYS.filter(d=>d.d>=a&&d.d<=b)};
+}
+
+/* ---------- canvas の下ごしらえ ---------- */
+function prep(cv){
+  const dpr=window.devicePixelRatio||1, w=cv.clientWidth, h=+cv.getAttribute('height');
+  cv.style.height=h+'px';
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);}
+  const g=cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
+  return {g,w,h};
+}
+function niceTicks(lo,hi,n){
+  if(hi===lo){hi=lo+1;}
+  const span=hi-lo, step0=span/n, mag=Math.pow(10,Math.floor(Math.log10(step0))), r=step0/mag;
+  const step=(r>=5?10:r>=2?5:r>=1?2:1)*mag; const out=[];
+  for(let v=Math.ceil(lo/step)*step;v<=hi+1e-9;v+=step)out.push(+v.toFixed(10));
+  return out;
+}
+const kfmt=v=>{const a=Math.abs(v);const s=a>=1e6?(a/1e6).toFixed(a%1e6?1:0)+'M':a>=1e3?(a/1e3).toFixed(a%1e3?1:0)+'k':String(a);return (v<0?'−':'')+s;};
+
+/* 横軸: 日時(本物の時刻)かレース順(等間隔) */
+function xScale(ev,L,R){
+  if(!ev.length)return {f:()=>L,inv:()=>0,ticks:[]};
+  if(st.x==='seq'){
+    const n=Math.max(1,ev.length-1), i0=ev[0].i;
+    const f=e=>L+(e.i-i0)/n*(R-L);
+    const ticks=[]; let prevM=null;
+    // 月(または日)の変わり目に目盛り
+    const spanDays=(dayDate(ev[ev.length-1].d)-dayDate(ev[0].d))/864e5;
+    for(const e of ev){const key=spanDays>45?e.d.slice(0,6):e.d; if(key!==prevM){ticks.push({x:f(e),lab:spanDays>45?(+e.d.slice(4,6))+'月':md(e.d)});prevM=key;}}
+    return {f,ticks,invIdx:x=>Math.round((x-L)/(R-L)*n)};
+  }
+  const t0=dayDate(ev[0].d).getTime(), t1=dayDate(ev[ev.length-1].d).getTime()+864e5;
+  const f=e=>L+((e.ms!=null?e.ms:e)-t0)/(t1-t0)*(R-L);
+  const spanDays=(t1-t0)/864e5, ticks=[];
+  const c=new Date(t0);
+  if(spanDays>60){c.setDate(1);if(c.getTime()<t0)c.setMonth(c.getMonth()+1);
+    while(c.getTime()<=t1){ticks.push({x:f(c.getTime()),lab:(c.getMonth()+1)+'月'});c.setMonth(c.getMonth()+1);}}
+  else{const stepD=spanDays>20?7:spanDays>8?2:1;
+    while(c.getTime()<=t1){ticks.push({x:f(c.getTime()),lab:(c.getMonth()+1)+'/'+c.getDate()});c.setDate(c.getDate()+stepD);}
+    if(spanDays<=2){ticks.length=0;for(let h=6;h<=24*Math.ceil(spanDays);h+=3)ticks.push({x:f(t0+h*36e5),lab:String(h%24).padStart(2,'0')+':00'});}}
+  return {f,ticks,t0,t1};
+}
+
+/* ---------- 主グラフ ---------- */
+let MAIN={pts:[],L:0,R:0};
+function drawMain(R){
+  const cv=$('c-main'); const {g,w,h}=prep(cv);
+  const L=64, Rr=w-14, T=26, B=h-26;
+  const ev=R.ev;
+  $('main-title').textContent=st.y==='pnl'?'累計損益':'累計回収率';
+  $('main-legend').innerHTML=(st.y==='pnl'?'<span><i style="background:var(--cyan)"></i>累計損益(期間の始まりを 0)</span><span><i style="background:var(--mut2)"></i>それまでの最高値</span>':
+    '<span><i style="background:var(--cyan)"></i>累計の払戻 ÷ 買った額</span><span><i style="background:var(--mut2)"></i>100%</span>')+
+    (ev.some(e=>e.prov)?'<span><i class="dash"></i>当日(暫定)</span>':'');
+  if(!ev.length){g.fillStyle=COL.mut;g.font='12px sans-serif';g.fillText('この期間の記録はありません',L,T+30);MAIN={pts:[]};return;}
+  let cs=0,cp=0,peak=0; const pts=[];
+  for(const e of ev){cs+=e.s;cp+=e.p;const pnl=cp-cs;peak=Math.max(peak,pnl);
+    pts.push({e,pnl,roi:cs?cp/cs*100:100,peak,cs,cp});}
+  const val=p=>st.y==='pnl'?p.pnl:p.roi;
+  let lo=Math.min(...pts.map(val)), hi=Math.max(...pts.map(val));
+  if(st.y==='pnl'){lo=Math.min(lo,0);hi=Math.max(hi,0);}else{lo=Math.min(lo,100);hi=Math.max(hi,100);}
+  const pad=(hi-lo)*.06||1; lo-=pad; hi+=pad;
+  const xs=xScale(ev,L,Rr); const y=v=>B-(v-lo)/(hi-lo)*(B-T);
+  // 目盛り
+  g.font='10px '+getComputedStyle(document.body).getPropertyValue('--mono'); g.textBaseline='middle';
+  for(const v of niceTicks(lo,hi,6)){g.strokeStyle=COL.grid;g.lineWidth=1;g.beginPath();g.moveTo(L,Math.round(y(v))+.5);g.lineTo(Rr,Math.round(y(v))+.5);g.stroke();
+    g.fillStyle=COL.mut;g.textAlign='right';g.fillText(st.y==='pnl'?kfmt(v):v.toFixed(0)+'%',L-8,y(v));}
+  g.textAlign='center';g.textBaseline='top';
+  let lastX=-1e9; for(const t of xs.ticks){if(t.x<L-1||t.x>Rr+1||t.x-lastX<46)continue;lastX=t.x;
+    g.strokeStyle=COL.line;g.beginPath();g.moveTo(Math.round(t.x)+.5,B);g.lineTo(Math.round(t.x)+.5,B+4);g.stroke();
+    g.fillStyle=COL.mut;g.fillText(t.lab,t.x,B+7);}
+  // 基準線(0 または 100%)
+  const base=st.y==='pnl'?0:100;
+  g.strokeStyle=COL.mut2;g.lineWidth=1;g.beginPath();g.moveTo(L,Math.round(y(base))+.5);g.lineTo(Rr,Math.round(y(base))+.5);g.stroke();
+  // 節目
+  const [a,b]=[R.a,R.b];
+  g.textBaseline='alphabetic';
+  for(const m of (H.milestones||[])){
+    if(m.d<a||m.d>b)continue;
+    const e=ev.find(x=>x.d>=m.d); if(!e)continue;
+    const x=Math.round(st.x==='seq'?xs.f(e):xs.f(dayDate(m.d).getTime()))+.5;
+    g.strokeStyle=m.kind==='capital'?'rgba(255,180,84,.55)':'rgba(107,129,153,.35)';g.setLineDash([3,4]);
+    g.beginPath();g.moveTo(x,T-6);g.lineTo(x,B);g.stroke();g.setLineDash([]);
+    g.fillStyle=m.kind==='capital'?COL.amber:COL.mut;g.fillRect(x-2.5,T-10,5,5);
+  }
+  // 最高値の線
+  if(st.y==='pnl'){g.strokeStyle=COL.mut2;g.lineWidth=1;g.beginPath();
+    pts.forEach((p,i)=>{const X=xs.f(p.e),Y=y(p.peak);i?g.lineTo(X,Y):g.moveTo(X,Y);});g.stroke();}
+  // 本線(確定分は実線、当日の暫定は点線)
+  const drawSeg=(arr,dash,color)=>{if(arr.length<1)return;g.strokeStyle=color;g.lineWidth=2;g.lineJoin='round';g.setLineDash(dash);
+    g.beginPath();arr.forEach((p,i)=>{const X=xs.f(p.e),Y=y(val(p));i?g.lineTo(X,Y):g.moveTo(X,Y);});g.stroke();g.setLineDash([]);};
+  const firm=pts.filter(p=>!p.e.prov), prov=pts.filter(p=>p.e.prov);
+  // 起点(0)から
+  g.strokeStyle=COL.cyan;
+  drawSeg([{e:ev[0],pnl:0,roi:100}].concat(firm).slice(firm.length?1:0),[],COL.cyan);
+  if(prov.length)drawSeg((firm.length?[firm[firm.length-1]]:[]).concat(prov),[5,4],COL.amber);
+  // 終点の値の直接ラベル
+  const lp=pts[pts.length-1]; const lx=xs.f(lp.e), ly=y(val(lp));
+  g.fillStyle=lp.e.prov?COL.amber:COL.cyan;g.beginPath();g.arc(lx,ly,3.5,0,Math.PI*2);g.fill();
+  g.font='bold 11px '+getComputedStyle(document.body).getPropertyValue('--mono');g.fillStyle=COL.ink;g.textAlign='right';g.textBaseline='bottom';
+  g.fillText(st.y==='pnl'?syen(lp.pnl):pct(lp.roi),Math.min(lx,Rr)-6,ly-6);
+  MAIN={pts,xs,y,val,L,R:Rr,T,B,cv};
+  drawSelOverlay();
+}
+function drawSelOverlay(){
+  if(!drag||!MAIN.cv)return;
+  const g=MAIN.cv.getContext('2d');
+  const x0=Math.min(drag.x0,drag.x1),x1=Math.max(drag.x0,drag.x1);
+  g.fillStyle='rgba(92,214,255,.10)';g.fillRect(x0,MAIN.T,x1-x0,MAIN.B-MAIN.T);
+  g.strokeStyle='rgba(92,214,255,.5)';g.strokeRect(x0+.5,MAIN.T+.5,x1-x0,MAIN.B-MAIN.T);
+}
+function nearestPt(mx){
+  const P=MAIN.pts; if(!P||!P.length)return null;
+  let lo=0,hi=P.length-1;
+  while(hi-lo>1){const m=(lo+hi)>>1; if(MAIN.xs.f(P[m].e)<mx)lo=m;else hi=m;}
+  return Math.abs(MAIN.xs.f(P[lo].e)-mx)<=Math.abs(MAIN.xs.f(P[hi].e)-mx)?P[lo]:P[hi];
+}
+
+/* ---------- 落ち込み ---------- */
+let DD={};
+function drawDD(R){
+  const cv=$('c-dd'); const {g,w,h}=prep(cv);
+  const L=64,Rr=w-14,T=10,B=h-22; const ev=R.ev;
+  if(!ev.length){DD={};return;}
+  let cs=0,cp=0,peak=0; const pts=[];
+  for(const e of ev){cs+=e.s;cp+=e.p;const v=cp-cs;peak=Math.max(peak,v);pts.push({e,dd:v-peak});}
+  const lo=Math.min(-1,...pts.map(p=>p.dd))*1.08;
+  const xs=xScale(ev,L,Rr); const y=v=>T+(v/lo)*(B-T);
+  g.font='10px '+getComputedStyle(document.body).getPropertyValue('--mono');g.textBaseline='middle';g.textAlign='right';
+  for(const v of niceTicks(lo,0,3)){g.strokeStyle=COL.grid;g.beginPath();g.moveTo(L,Math.round(y(v))+.5);g.lineTo(Rr,Math.round(y(v))+.5);g.stroke();
+    g.fillStyle=COL.mut;g.fillText(kfmt(v),L-8,y(v));}
+  g.fillStyle='rgba(255,114,114,.18)';g.beginPath();g.moveTo(xs.f(pts[0].e),y(0));
+  for(const p of pts)g.lineTo(xs.f(p.e),y(p.dd));g.lineTo(xs.f(pts[pts.length-1].e),y(0));g.closePath();g.fill();
+  g.strokeStyle=COL.lose;g.lineWidth=1.5;g.beginPath();pts.forEach((p,i)=>{const X=xs.f(p.e),Y=y(p.dd);i?g.lineTo(X,Y):g.moveTo(X,Y);});g.stroke();
+  // 最大の落ち込みの点に直接ラベル
+  const m=pts.reduce((a,p)=>p.dd<a.dd?p:a,pts[0]);
+  if(m.dd<0){const X=xs.f(m.e),Y=y(m.dd);g.fillStyle=COL.lose;g.beginPath();g.arc(X,Y,3,0,7);g.fill();
+    g.fillStyle=COL.ink;g.font='bold 10.5px '+getComputedStyle(document.body).getPropertyValue('--mono');g.textAlign=X>Rr-140?'right':'left';g.textBaseline='bottom';
+    g.fillText('最大 '+syen(m.dd)+'('+md(m.e.d)+')',X+(X>Rr-140?-6:6),Math.min(Y+14,B));}
+  g.strokeStyle=COL.mut2;g.beginPath();g.moveTo(L,T+.5);g.lineTo(Rr,T+.5);g.stroke();
+  DD={pts,xs,y,L,R:Rr};
+}
+
+/* ---------- 日ごとの棒 ---------- */
+let DB={};
+function drawDays(R){
+  const cv=$('c-day'); const {g,w,h}=prep(cv);
+  const L=64,Rr=w-14,T=10,B=h-24; const days=R.days;
+  if(!days.length){DB={};return;}
+  const ext=Math.max(1,...days.map(d=>Math.abs(d.pnl)));
+  const lo=-ext*1.05,hi=ext*1.05; const y=v=>B-(v-lo)/(hi-lo)*(B-T);
+  const n=days.length, bw=Math.min(36,(Rr-L)/n), gap=bw>6?2:bw>3?1:0;
+  g.font='10px '+getComputedStyle(document.body).getPropertyValue('--mono');g.textBaseline='middle';g.textAlign='right';
+  for(const v of niceTicks(lo,hi,4)){g.strokeStyle=COL.grid;g.beginPath();g.moveTo(L,Math.round(y(v))+.5);g.lineTo(Rr,Math.round(y(v))+.5);g.stroke();
+    g.fillStyle=COL.mut;g.fillText(kfmt(v),L-8,y(v));}
+  const y0=y(0);
+  days.forEach((d,i)=>{
+    const x=L+i*bw+gap/2, ww=Math.max(1,bw-gap), yy=y(d.pnl);
+    g.fillStyle=d.pnl>=0?COL.win:COL.lose; g.globalAlpha=d.prov?.45:(st.day&&st.day!==d.d?.55:1);
+    const top=Math.min(yy,y0), hh=Math.max(1,Math.abs(yy-y0)); const rr=Math.min(3,ww/2,hh);
+    g.beginPath();
+    if(d.pnl>=0){g.moveTo(x,y0);g.lineTo(x,top+rr);g.quadraticCurveTo(x,top,x+rr,top);g.lineTo(x+ww-rr,top);g.quadraticCurveTo(x+ww,top,x+ww,top+rr);g.lineTo(x+ww,y0);}
+    else{g.moveTo(x,y0);g.lineTo(x,top+hh-rr);g.quadraticCurveTo(x,top+hh,x+rr,top+hh);g.lineTo(x+ww-rr,top+hh);g.quadraticCurveTo(x+ww,top+hh,x+ww,top+hh-rr);g.lineTo(x+ww,y0);}
+    g.closePath();g.fill();g.globalAlpha=1;
+    if(d.incomplete){g.fillStyle=COL.amber;g.fillRect(x+ww/2-1,B+2,2,3);}
+  });
+  g.strokeStyle=COL.mut2;g.beginPath();g.moveTo(L,Math.round(y0)+.5);g.lineTo(Rr,Math.round(y0)+.5);g.stroke();
+  // 月の目盛り
+  g.textAlign='center';g.textBaseline='top';g.fillStyle=COL.mut;let last=-1e9,pm=null;
+  days.forEach((d,i)=>{const key=n>45?d.d.slice(0,6):d.d;if(key===pm)return;pm=key;const x=L+i*bw;if(x-last<46)return;last=x;
+    g.fillText(n>45?(+d.d.slice(4,6))+'月':md(d.d),x+bw/2,B+7);});
+  DB={days,L,R:Rr,bw};
+}
+
+/* ---------- 数字の欄 ---------- */
+function stats(R){
+  let s=0,p=0,races=0,hitR=0,bets=0;
+  for(const e of R.ev){s+=e.s;p+=e.p;}
+  for(const d of R.days){bets+=d.bets||0;}
+  const raceEv=R.ev.filter(e=>e.kind==='race'); races=raceEv.length; hitR=raceEv.filter(e=>e.p>0).length;
+  let peak=0,cum=0,mdd=0; for(const e of R.ev){cum+=e.p-e.s;peak=Math.max(peak,cum);mdd=Math.min(mdd,cum-peak);}
+  const plus=R.days.filter(d=>d.pnl>0).length;
+  const best=R.days.reduce((a,d)=>!a||d.pnl>a.pnl?d:a,null), worst=R.days.reduce((a,d)=>!a||d.pnl<a.pnl?d:a,null);
+  let maxHit=null; for(const e of raceEv){if(e.p>0&&(!maxHit||e.p>maxHit.p))maxHit=e;}
+  return {s,p,pnl:p-s,races,hitR,bets,mdd,plus,ndays:R.days.length,best,worst,maxHit};
+}
+function drawKpis(R){
+  const k=stats(R);
+  const box=(l,v,c,n)=>'<div class="kpi"><div class="l">'+l+'</div><div class="v '+(c||'')+'">'+v+'</div><div class="n">'+(n||'')+'</div></div>';
+  $('kpis').innerHTML=
+    box('期間の損益',syen(k.pnl),cls(k.pnl),'買った額 '+yen(k.s))+
+    box('回収率',k.s?pct(k.p/k.s*100):'--',k.p>=k.s?'pos':'neg','払戻 '+yen(k.p))+
+    box('最大の落ち込み',syen(k.mdd),k.mdd<0?'neg':'','累計の最高値から')+
+    box('プラスの日',k.ndays?k.plus+' / '+k.ndays:'--','',k.ndays?pct(k.plus/k.ndays*100):'')+
+    box('的中したレース',k.races?k.hitR+' / '+k.races:'--','',k.races?pct(k.hitR/k.races*100)+'(9/26〜の分)':'レースごとの記録なし')+
+    box('最高の日',k.best?syen(k.best.pnl):'--',k.best?cls(k.best.pnl):'',k.best?dstr(k.best.d):'')+
+    box('最悪の日',k.worst?syen(k.worst.pnl):'--',k.worst?cls(k.worst.pnl):'',k.worst?dstr(k.worst.d):'')+
+    box('最大の払戻',k.maxHit?yen(k.maxHit.p):'--','',k.maxHit?md(k.maxHit.d)+' '+esc(k.maxHit.r.v)+' '+k.maxHit.r.r+'R':'');
+  $('rangeinfo').textContent=R.a?dstr(R.a)+' 〜 '+dstr(R.b)+(st.from?'(ドラッグで指定)':''):'';
+}
+
+/* ---------- 表 ---------- */
+function table(el,cols,rows,opt){
+  opt=opt||{};
+  if(!rows.length){el.innerHTML='<div class="empty">'+(opt.empty||'記録がありません')+'</div>';return;}
+  let h='<table><thead><tr>'+cols.map(c=>'<th data-k="'+c.k+'" class="'+(opt.sort&&opt.sort.k===c.k?'sorted':'')+'">'+c.l+(opt.sort&&opt.sort.k===c.k?(opt.sort.d<0?' ↓':' ↑'):'')+'</th>').join('')+'</tr></thead><tbody>';
+  for(const r of rows)h+='<tr class="'+(opt.rowCls?opt.rowCls(r):'')+'" '+(opt.rowAttr?opt.rowAttr(r):'')+'>'+cols.map(c=>'<td>'+c.f(r)+'</td>').join('')+'</tr>';
+  el.innerHTML=h+'</tbody></table>';
+  if(opt.onSort)el.querySelectorAll('th').forEach(th=>th.onclick=()=>opt.onSort(th.dataset.k));
+  if(opt.onRow)el.querySelectorAll('tbody tr').forEach((tr,i)=>tr.onclick=()=>opt.onRow(rows[i]));
+}
+const roiCell=(p,s)=>s?'<span class="'+(p>=s?'pos':'neg')+'">'+pct(p/s*100)+'</span>':'--';
+function drawMonths(R){
+  const m={};
+  for(const d of R.days){const k=d.d.slice(0,6);const o=m[k]=m[k]||{k,days:0,s:0,p:0,races:0,hit:0,plus:0,prov:false};
+    o.days++;o.s+=d.s;o.p+=d.p;if(d.pnl>0)o.plus++;if(d.prov)o.prov=true;}
+  for(const e of R.ev){if(e.kind!=='race')continue;const o=m[e.d.slice(0,6)];o.races++;if(e.p>0)o.hit++;}
+  const rows=Object.values(m).sort((a,b)=>a.k<b.k?1:-1);
+  table($('month-table'),[
+    {k:'k',l:'月',f:r=>r.k.slice(0,4)+'/'+r.k.slice(4)+(r.prov?'<span class="tag a">暫定含む</span>':'')},
+    {k:'days',l:'日数',f:r=>r.days+'('+r.plus+'勝)'},
+    {k:'s',l:'買った額',f:r=>yen(r.s)},{k:'p',l:'払戻',f:r=>yen(r.p)},
+    {k:'pnl',l:'損益',f:r=>'<span class="'+cls(r.p-r.s)+'">'+syen(r.p-r.s)+'</span>'},
+    {k:'roi',l:'回収率',f:r=>roiCell(r.p,r.s)},
+    {k:'hit',l:'的中レース',f:r=>r.races?r.hit+'/'+r.races:'--'}],rows);
+}
+function drawVenues(R){
+  const m={};
+  for(const e of R.ev){if(e.kind!=='race')continue;const v=e.r.v;const o=m[v]=m[v]||{v,races:0,hit:0,s:0,p:0,best:0};
+    o.races++;o.s+=e.s;o.p+=e.p;if(e.p>0){o.hit++;o.best=Math.max(o.best,e.p);}}
+  const rows=Object.values(m).map(o=>Object.assign(o,{pnl:o.p-o.s,roi:o.s?o.p/o.s:0,hr:o.races?o.hit/o.races:0}));
+  const {k,d}=st.vsort; rows.sort((a,b)=>(typeof a[k]==='string'?a[k].localeCompare(b[k],'ja'):a[k]-b[k])*d);
+  table($('venue-table'),[
+    {k:'v',l:'場',f:r=>esc(r.v)},{k:'races',l:'レース',f:r=>r.races},{k:'hr',l:'的中',f:r=>r.hit+'('+pct(r.hr*100)+')'},
+    {k:'s',l:'買った額',f:r=>yen(r.s)},{k:'pnl',l:'損益',f:r=>'<span class="'+cls(r.pnl)+'">'+syen(r.pnl)+'</span>'},
+    {k:'roi',l:'回収率',f:r=>roiCell(r.p,r.s)},{k:'best',l:'最大の払戻',f:r=>r.best?yen(r.best):'--'}],rows,
+    {sort:st.vsort,empty:'この期間にレースごとの記録はありません',onSort:k=>{st.vsort={k,d:st.vsort.k===k?-st.vsort.d:-1};drawVenues(inRange());}});
+}
+function drawTop(R){
+  const rows=R.ev.filter(e=>e.kind==='race'&&e.p>0).sort((a,b)=>b.p-a.p).slice(0,15);
+  table($('top-table'),[
+    {k:'d',l:'日',f:e=>md(e.d)+'('+WD[dayDate(e.d).getDay()]+')'},{k:'v',l:'場',f:e=>esc(e.r.v)+' '+e.r.r+'R'},
+    {k:'k',l:'出目',f:e=>e.r.k?e.r.k.split('').join('-'):(e.r.w?e.r.w.split('').join('-'):'--')},
+    {k:'o',l:'オッズ',f:e=>e.r.o?e.r.o.toFixed(1)+'倍':'--'},{k:'pop',l:'人気',f:e=>e.r.pop?e.r.pop+'番':'--'},
+    {k:'s',l:'買った額',f:e=>yen(e.s)},{k:'p',l:'払戻',f:e=>'<span class="pos">'+yen(e.p)+'</span>'+(e.prov?'<span class="tag a">暫定</span>':'')}],rows,
+    {empty:'この期間にレースごとの的中の記録はありません',rowCls:()=>'click',onRow:e=>selectDay(e.d)});
+}
+function drawMilestones(){
+  const rows=(H.milestones||[]).slice().reverse();
+  table($('ms-table'),[{k:'d',l:'日',f:m=>dstr(m.d)},{k:'label',l:'内容',f:m=>esc(m.label)+(m.kind==='capital'?'<span class="tag a">増額</span>':'')}],rows,
+    {rowCls:()=>'click',onRow:m=>{st.from=null;st.to=null;st.range='all';selectDay(DAYS.find(d=>d.d>=m.d)?.d||null);render();}});
+}
+function selectDay(d){
+  st.day=d; drawDayTable(); drawDays(inRange());
+  if(d)$('daycard').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function drawDayTable(){
+  const d=st.day; const day=DAYS.find(x=>x.d===d);
+  if(!day){$('day-title').textContent='日ごとの明細';$('day-hint').textContent='日を選ぶとレースごとの明細を出します(9/26 以降)。';$('day-table').innerHTML='';return;}
+  $('day-title').innerHTML=dstr(d)+'('+WD[dayDate(d).getDay()]+') の明細'+(day.prov?'<span class="tag a">暫定</span>':'');
+  const head='損益 <b class="'+cls(day.pnl)+'">'+syen(day.pnl)+'</b> ・ 買った額 '+yen(day.s)+' ・ 払戻 '+yen(day.p)+' ・ 回収率 '+(day.s?pct(day.p/day.s*100):'--')+
+    ' ・ '+day.bets+' 点'+(day.races?' ・ '+day.races+' レース(的中 '+(day.hitRaces||0)+')':'')+' ・ '+esc((day.engines||[]).join(' + '));
+  $('day-hint').innerHTML=head+(day.incomplete?'<br><span style="color:var(--amber)">この日は報告の精算額が買った額に '+yen(day.unsettled)+' 足りません(精算の記録の欠け)。損益には精算済みの分だけを入れています。</span>':'');
+  const list=raceList(d);
+  if(!list){$('day-table').innerHTML='<div class="empty">この日はレースごとの記録がありません(9/25 以前は日ごとの報告だけ)。</div>';return;}
+  let cum=0;
+  const rows=list.map(r=>{cum+=r.p-r.s;return Object.assign({},r,{cum});});
+  table($('day-table'),[
+    {k:'t',l:'締切',f:r=>hm(r.t)},{k:'v',l:'場',f:r=>esc(r.v)+' '+r.r+'R'},{k:'n',l:'点数',f:r=>r.n},
+    {k:'s',l:'買った額',f:r=>yen(r.s)},{k:'p',l:'払戻',f:r=>r.p?yen(r.p):'--'},
+    {k:'pnl',l:'損益',f:r=>'<span class="'+cls(r.p-r.s)+'">'+syen(r.p-r.s)+'</span>'},
+    {k:'w',l:'結果',f:r=>r.w?r.w.split('').join('-'):'--'},
+    {k:'o',l:'的中のオッズ',f:r=>r.p>0&&r.o?r.o.toFixed(1)+'倍'+(r.pop?'('+r.pop+'番人気)':''):''},
+    {k:'cum',l:'その日の累計',f:r=>'<span class="'+cls(r.cum)+'">'+syen(r.cum)+'</span>'}],rows);
+}
+
+/* ---------- 描画のまとめ ---------- */
+function render(){
+  document.querySelectorAll('#seg-range button').forEach(b=>b.classList.toggle('on',!st.from&&b.dataset.r===st.range));
+  document.querySelectorAll('#seg-x button').forEach(b=>b.classList.toggle('on',b.dataset.x===st.x));
+  document.querySelectorAll('#seg-y button').forEach(b=>b.classList.toggle('on',b.dataset.y===st.y));
+  const R=inRange();
+  drawKpis(R);drawMain(R);drawDD(R);drawDays(R);drawMonths(R);drawVenues(R);drawTop(R);drawDayTable();
+}
+
+/* ---------- 操作 ---------- */
+document.querySelectorAll('#seg-range button').forEach(b=>b.onclick=()=>{st.range=b.dataset.r;st.from=st.to=null;render();});
+document.querySelectorAll('#seg-x button').forEach(b=>b.onclick=()=>{st.x=b.dataset.x;render();});
+document.querySelectorAll('#seg-y button').forEach(b=>b.onclick=()=>{st.y=b.dataset.y;render();});
+
+const tip=$('tip');
+function showTip(ev,html){tip.innerHTML=html;tip.style.display='block';
+  const tw=tip.offsetWidth,th=tip.offsetHeight;let x=ev.clientX+16,y=ev.clientY+14;
+  if(x+tw>innerWidth-8)x=ev.clientX-tw-16; if(y+th>innerHeight-8)y=ev.clientY-th-14; tip.style.left=x+'px';tip.style.top=y+'px';}
+const hideTip=()=>{tip.style.display='none';};
+const row=(a,b)=>'<div class="r"><span>'+a+'</span><span>'+b+'</span></div>';
+
+let drag=null;
+const cm=$('c-main');
+cm.addEventListener('mousedown',ev=>{const x=ev.offsetX;if(!MAIN.pts.length||x<MAIN.L)return;drag={x0:x,x1:x};});
+cm.addEventListener('mousemove',ev=>{
+  const x=ev.offsetX;
+  if(drag){drag.x1=x;drawMain(inRange());hideTip();return;}
+  const p=nearestPt(x); if(!p){hideTip();return;}
+  drawMain(inRange());
+  const g=cm.getContext('2d'),X=MAIN.xs.f(p.e),Y=MAIN.y(MAIN.val(p));
+  g.strokeStyle='rgba(234,243,250,.25)';g.beginPath();g.moveTo(Math.round(X)+.5,MAIN.T);g.lineTo(Math.round(X)+.5,MAIN.B);g.stroke();
+  g.fillStyle=COL.bg||'#04070d';g.strokeStyle=p.e.prov?COL.amber:COL.cyan;g.lineWidth=2;g.beginPath();g.arc(X,Y,5,0,7);g.fillStyle='#04070d';g.fill();g.stroke();
+  const e=p.e; const ms=(H.milestones||[]).filter(m=>m.d===e.d);
+  const head=e.kind==='race'?md(e.d)+'('+WD[dayDate(e.d).getDay()]+') '+hm(e.t)+' '+esc(e.r.v)+' '+e.r.r+'R':dstr(e.d)+'(日の合計)';
+  showTip(ev,'<div class="h">'+head+(e.prov?' ・ 暫定':'')+'</div>'+
+    row(e.kind==='race'?'このレース':'この日',' <b class="'+cls(e.p-e.s)+'">'+syen(e.p-e.s)+'</b>')+
+    row('買った額 / 払戻',yen(e.s)+' / '+yen(e.p))+
+    (e.kind==='race'&&e.r.w?row('結果',e.r.w.split('').join('-')+(e.p>0&&e.r.o?'('+e.r.o.toFixed(1)+'倍)':'')):'')+
+    row('累計損益','<b class="'+cls(p.pnl)+'">'+syen(p.pnl)+'</b>')+row('累計回収率',pct(p.roi))+
+    (p.pnl<p.peak?row('最高値から',syen(p.pnl-p.peak)):'')+
+    ms.map(m=>'<div style="color:'+(m.kind==='capital'?'var(--amber)':'var(--ink2)')+';margin-top:4px">◆ '+esc(m.label)+'</div>').join(''));
+});
+window.addEventListener('mouseup',ev=>{
+  if(!drag)return; const d=drag; drag=null;
+  if(Math.abs(d.x1-d.x0)<6){ // クリック: その日の明細
+    const p=nearestPt(d.x0); if(p)selectDay(p.e.d); drawMain(inRange()); return;}
+  const a=nearestPt(Math.min(d.x0,d.x1)),b=nearestPt(Math.max(d.x0,d.x1));
+  if(a&&b){st.from=a.e.d;st.to=b.e.d;} render();
+});
+cm.addEventListener('mouseleave',()=>{hideTip();if(!drag)drawMain(inRange());});
+cm.addEventListener('dblclick',()=>{st.from=st.to=null;render();});
+
+const cd=$('c-dd');
+cd.addEventListener('mousemove',ev=>{
+  if(!DD.pts)return; const x=ev.offsetX; let best=null,bd=1e9;
+  for(const p of DD.pts){const dx=Math.abs(DD.xs.f(p.e)-x);if(dx<bd){bd=dx;best=p;}}
+  if(!best)return;
+  const e=best.e;
+  showTip(ev,'<div class="h">'+(e.kind==='race'?md(e.d)+' '+hm(e.t)+' '+esc(e.r.v)+' '+e.r.r+'R':dstr(e.d))+'</div>'+row('最高値から','<b class="'+cls(best.dd)+'">'+syen(best.dd)+'</b>'));
+});
+cd.addEventListener('mouseleave',hideTip);
+
+const cdy=$('c-day');
+const dayAt=x=>{if(!DB.days)return null;const i=Math.floor((x-DB.L)/DB.bw);return DB.days[i]||null;};
+cdy.addEventListener('mousemove',ev=>{
+  const d=dayAt(ev.offsetX); if(!d){hideTip();return;}
+  cdy.style.cursor='pointer';
+  showTip(ev,'<div class="h">'+dstr(d.d)+'('+WD[dayDate(d.d).getDay()]+')'+(d.prov?' ・ 暫定':'')+'</div>'+
+    row('損益','<b class="'+cls(d.pnl)+'">'+syen(d.pnl)+'</b>')+row('買った額 / 払戻',yen(d.s)+' / '+yen(d.p))+
+    row('回収率',d.s?pct(d.p/d.s*100):'--')+row('点数',d.bets+(d.races?'(' +d.races+' レース)':''))+
+    row('買い方',esc((d.engines||[]).join(' + ')))+(d.incomplete?'<div style="color:var(--amber)">精算の記録の欠け '+yen(d.unsettled)+'</div>':''));
+});
+cdy.addEventListener('mouseleave',hideTip);
+cdy.addEventListener('click',ev=>{const d=dayAt(ev.offsetX);if(d)selectDay(d.d);});
+
+let rt=null; window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(render,120);});
+
+/* ---------- 読み込み ---------- */
+async function load(first){
+  try{
+    const [h,l]=await Promise.all([fetch('/data/pnl_history.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('pnl_history '+r.status);return r.json();}),
+      fetch('/data/live_today.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)]);
+    H=h;LIVE=l;build();
+    if(first){st.day=DAYS.length?DAYS[DAYS.length-1].d:null;drawMilestones();}
+    render();
+    $('note').innerHTML='<b>精算のしかた</b>: 9/26 以降は購入記録(レースごとの券と金額)に公式の払戻を当てて計算。返還(返還艇を含む券・レース不成立)は買った額にも払戻にも入れない。'+
+      '9/25 以前は日ごとの報告の精算済みの額で、紙上だけの買い方(送信なし)は除外。8/8〜8/24・9/2〜9/4 は報告の精算額が買った額より少ない日があり、橙の印を付けた。<br>'+
+      '<b>更新</b>: 履歴 '+esc(H.generated_at)+(LIVE?' ・ 当日 '+esc(LIVE.generated_at):'')+'。当日の値は締切後の速報で、翌朝の精算で確定する。';
+  }catch(e){$('err').style.display='block';$('err').textContent='データを読めませんでした: '+e.message;}
+}
+load(true);
+setInterval(()=>load(false),60000);
+})();
+</script>
+</body>
+</html>

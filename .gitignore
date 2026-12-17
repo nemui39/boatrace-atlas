@@ -5,3 +5,5 @@ check.js
 data/live_today.json
 __pycache__/
 data/dashboard_boot.log
+data/pnl_history.json
+data/pnl_export.log

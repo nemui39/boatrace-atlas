@@ -1,0 +1,16 @@
+[
+  {"d": "20260531", "kind": "engine", "label": "実弾の開始(T3W6・CONDTHIRD)"},
+  {"d": "20260613", "kind": "engine", "label": "SIGMA4 へ"},
+  {"d": "20260902", "kind": "engine", "label": "KL・CHAMPION を追加"},
+  {"d": "20260904", "kind": "engine", "label": "UNION(3 系統の和集合)へ"},
+  {"d": "20260926", "kind": "engine", "label": "LIVE(10 種の平均)へ・レースごとの記録の開始"},
+  {"d": "20261016", "kind": "engine", "label": "3 系統の合算・予測価格の掛金"},
+  {"d": "20261115", "kind": "capital", "label": "A2 へ切替・資金の台帳を増額"},
+  {"d": "20261127", "kind": "version", "label": "A の配分 15 → 20"},
+  {"d": "20261128", "kind": "version", "label": "本番の版 v38r5"},
+  {"d": "20261201", "kind": "capital", "label": "資金の台帳を増額"},
+  {"d": "20261203", "kind": "version", "label": "本番の版 v38r6"},
+  {"d": "20261207", "kind": "version", "label": "本番の版 v38r7"},
+  {"d": "20261213", "kind": "version", "label": "本番の版 v38r8"},
+  {"d": "20261216", "kind": "version", "label": "本番の版 v38r10"}
+]

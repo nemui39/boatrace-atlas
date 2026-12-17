@@ -131,6 +131,10 @@
     font-family:ui-monospace,Consolas,monospace;font-size:10.5px;letter-spacing:.18em;
     color:var(--mut);line-height:1.9;
   }
+  #pnlbtn{display:block;width:max-content;margin:10px 0 0 auto;pointer-events:auto;text-decoration:none;
+    border:1px solid var(--cyan-deep);color:var(--ink);background:rgba(5,11,19,.85);
+    font-family:ui-monospace,Consolas,monospace;font-size:10px;letter-spacing:.22em;padding:5px 12px;}
+  #pnlbtn:hover{color:var(--cyan);border-color:var(--cyan);}
   #engbtn,#pipebtn{
     pointer-events:auto;margin-top:10px;background:none;
     border:1px solid var(--line);color:var(--mut);
@@ -570,6 +574,7 @@
     <div class="open-count"><span id="hud-races">SYNC待ち</span> ── 開催 <span id="opencount">--</span>場</div>
     <span id="pt" style="display:none">1,000</span>
     <div id="clock">--:--:--</div>
+    <a id="pnlbtn" href="/pnl.html" target="_top">P&amp;L HISTORY ── 収益曲線 ↗</a>
     <button id="engbtn">⚙ ENGINE VIEW [E]</button>
   </div>
 

@@ -11,6 +11,12 @@ ROUTES = {
     "/": (REPO / "index.html", "text/html; charset=utf-8", "no-cache"),
     "/index.html": (REPO / "index.html", "text/html; charset=utf-8", "no-cache"),
     "/desktop.html": (REPO / "desktop.html", "text/html; charset=utf-8", "no-cache"),
+    "/pnl.html": (REPO / "pnl.html", "text/html; charset=utf-8", "no-cache"),
+    "/data/pnl_history.json": (
+        REPO / "data/pnl_history.json",
+        "application/json; charset=utf-8",
+        "no-cache",
+    ),
     "/data/live_today.json": (
         REPO / "data/live_today.json",
         "application/json; charset=utf-8",

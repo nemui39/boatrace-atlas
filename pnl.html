@@ -54,6 +54,11 @@
   .chart{position:relative;width:100%;}
   .chart canvas{display:block;width:100%;}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:14px;}
+  @media(max-width:1300px){.grid4{grid-template-columns:1fr 1fr;}}
+  @media(max-width:700px){.grid4{grid-template-columns:1fr;}}
+  .subh{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--cyan);margin-bottom:4px;}
+  .hbar{display:inline-block;height:6px;background:var(--cyan);border-radius:0 3px 3px 0;vertical-align:1px;margin-left:6px;opacity:.8;}
   @media(max-width:1100px){.grid2{grid-template-columns:1fr;}}
 
   #tip{position:fixed;z-index:20;pointer-events:none;background:rgba(4,8,14,.96);border:1px solid var(--cyan-deep);
@@ -141,6 +146,19 @@
     <div class="tblwrap" id="seg-table" style="max-height:none;margin-top:10px"></div>
   </div>
 
+  <div class="card" id="hitcard">
+    <h2>レース単位の的中率</h2>
+    <div class="hint" id="hit-hint">買ったレースのうち、当たり券が 1 枚でもあったレースの割合(返還だけのレースは的中に数えない)。レースごとの記録がある 9/26 以降が対象で、上の期間の選択に連動する。</div>
+    <div class="legend" id="hit-legend"></div>
+    <div class="chart"><canvas id="c-hit" height="200"></canvas></div>
+    <div class="grid4">
+      <div><div class="subh">点数別</div><div id="hit-tickets"></div></div>
+      <div><div class="subh">締切の時間帯別</div><div id="hit-time"></div></div>
+      <div><div class="subh">1 レースの買った額別</div><div id="hit-stake"></div></div>
+      <div><div class="subh">的中したときの人気</div><div id="hit-pop"></div></div>
+    </div>
+  </div>
+
   <div class="card" id="daycard">
     <h2 id="day-title">日ごとの明細</h2>
     <div class="hint" id="day-hint">日を選ぶとレースごとの明細を出します(9/26 以降)。</div>
@@ -182,6 +200,7 @@ const dstr=d=>d.slice(0,4)+'/'+d.slice(4,6)+'/'+d.slice(6,8);
 const md=d=>(+d.slice(4,6))+'/'+(+d.slice(6,8));
 const hm=t=>t==null?'--:--':String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
 const WD='日月火水木金土';
+const isHit=e=>e.kind==='race'&&(e.r.h||0)>0;
 const dayDate=d=>new Date(+d.slice(0,4),+d.slice(4,6)-1,+d.slice(6,8));
 const dayMs=(d,t)=>dayDate(d).getTime()+(t==null?21*60:t)*60000;
 const COL={cyan:'#5cd6ff',win:'#4fe08e',lose:'#ff7272',amber:'#ffb454',mut:'#6b8199',mut2:'#3d5063',grid:'#0e1a2a',line:'#14243a',ink:'#eaf3fa',ink2:'#b7c7d6'};
@@ -432,11 +451,11 @@ function stats(R){
   let s=0,p=0,races=0,hitR=0,bets=0;
   for(const e of R.ev){s+=e.s;p+=e.p;}
   for(const d of R.days){bets+=d.bets||0;}
-  const raceEv=R.ev.filter(e=>e.kind==='race'); races=raceEv.length; hitR=raceEv.filter(e=>e.p>0).length;
+  const raceEv=R.ev.filter(e=>e.kind==='race'); races=raceEv.length; hitR=raceEv.filter(isHit).length;
   let peak=0,cum=0,mdd=0; for(const e of R.ev){cum+=e.p-e.s;peak=Math.max(peak,cum);mdd=Math.min(mdd,cum-peak);}
   const plus=R.days.filter(d=>d.pnl>0).length;
   const best=R.days.reduce((a,d)=>!a||d.pnl>a.pnl?d:a,null), worst=R.days.reduce((a,d)=>!a||d.pnl<a.pnl?d:a,null);
-  let maxHit=null; for(const e of raceEv){if(e.p>0&&(!maxHit||e.p>maxHit.p))maxHit=e;}
+  let maxHit=null; for(const e of raceEv){if(isHit(e)&&(!maxHit||e.p>maxHit.p))maxHit=e;}
   return {s,p,pnl:p-s,races,hitR,bets,mdd,plus,ndays:R.days.length,best,worst,maxHit};
 }
 function drawKpis(R){
@@ -469,7 +488,7 @@ function drawMonths(R){
   const m={};
   for(const d of R.days){const k=d.d.slice(0,6);const o=m[k]=m[k]||{k,days:0,s:0,p:0,races:0,hit:0,plus:0,prov:false};
     o.days++;o.s+=d.s;o.p+=d.p;if(d.pnl>0)o.plus++;if(d.prov)o.prov=true;}
-  for(const e of R.ev){if(e.kind!=='race')continue;const o=m[e.d.slice(0,6)];o.races++;if(e.p>0)o.hit++;}
+  for(const e of R.ev){if(e.kind!=='race')continue;const o=m[e.d.slice(0,6)];o.races++;if(isHit(e))o.hit++;}
   const rows=Object.values(m).sort((a,b)=>a.k<b.k?1:-1);
   table($('month-table'),[
     {k:'k',l:'月',f:r=>r.k.slice(0,4)+'/'+r.k.slice(4)+(r.prov?'<span class="tag a">暫定含む</span>':'')},
@@ -482,7 +501,7 @@ function drawMonths(R){
 function drawVenues(R){
   const m={};
   for(const e of R.ev){if(e.kind!=='race')continue;const v=e.r.v;const o=m[v]=m[v]||{v,races:0,hit:0,s:0,p:0,best:0};
-    o.races++;o.s+=e.s;o.p+=e.p;if(e.p>0){o.hit++;o.best=Math.max(o.best,e.p);}}
+    o.races++;o.s+=e.s;o.p+=e.p;if(isHit(e)){o.hit++;o.best=Math.max(o.best,e.p);}}
   const rows=Object.values(m).map(o=>Object.assign(o,{pnl:o.p-o.s,roi:o.s?o.p/o.s:0,hr:o.races?o.hit/o.races:0}));
   const {k,d}=st.vsort; rows.sort((a,b)=>(typeof a[k]==='string'?a[k].localeCompare(b[k],'ja'):a[k]-b[k])*d);
   table($('venue-table'),[
@@ -492,7 +511,7 @@ function drawVenues(R){
     {sort:st.vsort,empty:'この期間にレースごとの記録はありません',onSort:k=>{st.vsort={k,d:st.vsort.k===k?-st.vsort.d:-1};drawVenues(inRange());}});
 }
 function drawTop(R){
-  const rows=R.ev.filter(e=>e.kind==='race'&&e.p>0).sort((a,b)=>b.p-a.p).slice(0,15);
+  const rows=R.ev.filter(isHit).sort((a,b)=>b.p-a.p).slice(0,15);
   table($('top-table'),[
     {k:'d',l:'日',f:e=>md(e.d)+'('+WD[dayDate(e.d).getDay()]+')'},{k:'v',l:'場',f:e=>esc(e.r.v)+' '+e.r.r+'R'},
     {k:'k',l:'出目',f:e=>e.r.k?e.r.k.split('').join('-'):(e.r.w?e.r.w.split('').join('-'):'--')},
@@ -519,7 +538,7 @@ function segments(){
     if(!days.length)return;
     const k=stats({ev,days});
     const raceEv=ev.filter(e=>e.kind==='race');
-    const odds=raceEv.filter(e=>e.p>0&&e.r.o).map(e=>e.r.o).sort((x,y)=>x-y);
+    const odds=raceEv.filter(e=>isHit(e)&&e.r.o).map(e=>e.r.o).sort((x,y)=>x-y);
     const med=odds.length?odds[Math.floor(odds.length/2)]:null;
     const tickets=raceEv.reduce((t,e)=>t+(e.r.n||0),0);
     const sd=(()=>{const v=days.map(d=>d.pnl),mu=v.reduce((x,y)=>x+y,0)/v.length;return Math.sqrt(v.reduce((x,y)=>x+(y-mu)*(y-mu),0)/Math.max(1,v.length-1));})();
@@ -580,6 +599,53 @@ function focusSeg(r){
   render(); window.scrollTo({top:0,behavior:'smooth'});
 }
 function drawSegs(){SEG=segments();drawSegChart();drawSegTable();}
+/* ---------- レース単位の的中率 ---------- */
+function drawHits(R){
+  const ev=R.ev.filter(e=>e.kind==='race');
+  const cv=$('c-hit'); const {g,w,h}=prep(cv); const mono=getComputedStyle(document.body).getPropertyValue('--mono');
+  const L=64,Rr=w-14,T=12,B=h-24;
+  const empty=t=>{['hit-tickets','hit-time','hit-stake','hit-pop'].forEach(id=>$(id).innerHTML='<div class="empty">'+t+'</div>');};
+  if(ev.length<10){$('hit-legend').innerHTML='';g.fillStyle=COL.mut;g.font='12px sans-serif';g.fillText('この期間はレースごとの記録が少なく、的中率を出せません',L,T+30);empty('記録なし');return;}
+  const W=Math.max(20,Math.min(300,Math.round(ev.length/12)));
+  const tot=ev.filter(isHit).length/ev.length*100;
+  // 移動平均(直近 W レース)。最初の W レースは窓が満たないので引かない
+  const pts=[]; let c=0;
+  ev.forEach((e,i)=>{c+=isHit(e)?1:0; if(i>=W)c-=isHit(ev[i-W])?1:0; if(i>=W-1)pts.push({e,i,v:c/W*100});});
+  $('hit-legend').innerHTML='<span><i style="background:var(--cyan)"></i>直近 '+W+' レースの的中率</span><span><i style="background:var(--amber)"></i>期間の平均 '+pct(tot)+'('+ev.filter(isHit).length+' / '+ev.length+')</span>';
+  const hi=Math.max(tot*2,...pts.map(p=>p.v))*1.1, y=v=>B-v/hi*(B-T);
+  const xs=st.x==='seq'?{f:e=>L+(e.i-ev[0].i)/Math.max(1,ev[ev.length-1].i-ev[0].i)*(Rr-L)}:xScale(ev,L,Rr);
+  const xticks=xScale(ev,L,Rr).ticks;
+  g.font='10px '+mono;g.textAlign='right';g.textBaseline='middle';
+  for(const v of niceTicks(0,hi,4)){g.strokeStyle=COL.grid;g.beginPath();g.moveTo(L,Math.round(y(v))+.5);g.lineTo(Rr,Math.round(y(v))+.5);g.stroke();g.fillStyle=COL.mut;g.fillText(v+'%',L-8,y(v));}
+  g.textAlign='center';g.textBaseline='top';let lx=-1e9;
+  for(const t of (st.x==='seq'?xScale(ev,L,Rr).ticks:xticks)){if(t.x-lx<46||t.x<L-1||t.x>Rr+1)continue;lx=t.x;g.fillStyle=COL.mut;g.fillText(t.lab,t.x,B+7);}
+  g.strokeStyle=COL.amber;g.setLineDash([5,4]);g.lineWidth=1.5;g.beginPath();g.moveTo(L,y(tot));g.lineTo(Rr,y(tot));g.stroke();g.setLineDash([]);
+  g.strokeStyle=COL.cyan;g.lineWidth=2;g.lineJoin='round';g.beginPath();pts.forEach((p,i)=>{const X=xs.f(p.e),Y=y(p.v);i?g.lineTo(X,Y):g.moveTo(X,Y);});g.stroke();
+  HITP={pts,xs,y,W};
+  // 分けた表
+  const grp=(keyf,order)=>{const m={};for(const e of ev){const k=keyf(e);if(k==null)continue;const o=m[k]=m[k]||{k,n:0,h:0,s:0,p:0};o.n++;if(isHit(e))o.h++;o.s+=e.s;o.p+=e.p;}
+    return order.filter(k=>m[k]).map(k=>m[k]);};
+  const mx=rows=>Math.max(...rows.map(r=>r.h/r.n));
+  const cols=rows=>{const M=mx(rows)||1;return [
+    {k:'k',l:'区分',f:r=>esc(r.k)},{k:'n',l:'レース',f:r=>r.n},
+    {k:'h',l:'的中率',f:r=>pct(r.h/r.n*100)+'<span class="hbar" style="width:'+Math.round(r.h/r.n/M*44)+'px"></span>'},
+    {k:'roi',l:'回収率',f:r=>roiCell(r.p,r.s)}];};
+  const tk=e=>{const n=e.r.n||0;return n<=1?'1 点':n===2?'2 点':n===3?'3 点':n<=5?'4〜5 点':'6 点以上';};
+  let rows=grp(tk,['1 点','2 点','3 点','4〜5 点','6 点以上']); table($('hit-tickets'),cols(rows),rows);
+  const tb=e=>{if(e.t==null)return null;return e.t<11*60?'〜11 時':e.t<14*60?'11〜14 時':e.t<17*60?'14〜17 時':'17 時〜(ナイター)';};
+  rows=grp(tb,['〜11 時','11〜14 時','14〜17 時','17 時〜(ナイター)']); table($('hit-time'),cols(rows),rows);
+  const sb=e=>e.s<=500?'〜500 円':e.s<=1500?'〜1,500 円':e.s<=4000?'〜4,000 円':'4,000 円超';
+  rows=grp(sb,['〜500 円','〜1,500 円','〜4,000 円','4,000 円超']); table($('hit-stake'),cols(rows),rows);
+  // 人気は当たった券の人気(確定オッズの人気順)。分母は的中したレース
+  const hitEv=ev.filter(e=>isHit(e)&&e.r.pop);
+  const pb=e=>{const p=e.r.pop;return p<=5?'1〜5 番人気':p<=15?'6〜15':p<=40?'16〜40':p<=80?'41〜80':'81 番人気〜';};
+  const pm={};for(const e of hitEv){const k=pb(e);const o=pm[k]=pm[k]||{k,n:0,p:0};o.n++;o.p+=e.p;}
+  const prow=['1〜5 番人気','6〜15','16〜40','41〜80','81 番人気〜'].filter(k=>pm[k]).map(k=>pm[k]);
+  const PM=Math.max(1,...prow.map(r=>r.n));
+  table($('hit-pop'),[{k:'k',l:'人気',f:r=>esc(r.k)},{k:'n',l:'的中',f:r=>r.n+'<span class="hbar" style="width:'+Math.round(r.n/PM*44)+'px"></span>'},
+    {k:'s',l:'割合',f:r=>pct(r.n/hitEv.length*100)},{k:'p',l:'払戻の計',f:r=>yen(r.p)}],prow,{empty:'人気の記録がある的中なし(当日の速報は人気なし)'});
+}
+let HITP={};
 function selectDay(d){
   st.day=d; drawDayTable(); drawDays(inRange());
   if(d)$('daycard').scrollIntoView({behavior:'smooth',block:'nearest'});
@@ -610,7 +676,7 @@ function render(){
   document.querySelectorAll('#seg-x button').forEach(b=>b.classList.toggle('on',b.dataset.x===st.x));
   document.querySelectorAll('#seg-y button').forEach(b=>b.classList.toggle('on',b.dataset.y===st.y));
   const R=inRange();
-  drawKpis(R);drawMain(R);drawDD(R);drawDays(R);drawSegs();drawMonths(R);drawVenues(R);drawTop(R);drawDayTable();
+  drawKpis(R);drawMain(R);drawDD(R);drawDays(R);drawSegs();drawHits(R);drawMonths(R);drawVenues(R);drawTop(R);drawDayTable();
 }
 
 /* ---------- 操作 ---------- */
@@ -679,6 +745,14 @@ cdy.addEventListener('mousemove',ev=>{
 cdy.addEventListener('mouseleave',hideTip);
 cdy.addEventListener('click',ev=>{const d=dayAt(ev.offsetX);if(d)selectDay(d.d);});
 
+const ch=$('c-hit');
+ch.addEventListener('mousemove',ev=>{
+  const P=HITP.pts; if(!P||!P.length){hideTip();return;}
+  let best=P[0],bd=1e9; for(const p of P){const dx=Math.abs(HITP.xs.f(p.e)-ev.offsetX);if(dx<bd){bd=dx;best=p;}}
+  const e=best.e;
+  showTip(ev,'<div class="h">'+md(e.d)+' '+hm(e.t)+' '+esc(e.r.v)+' '+e.r.r+'R まで</div>'+row('直近 '+HITP.W+' レースの的中率',pct(best.v)));
+});
+ch.addEventListener('mouseleave',hideTip);
 const cg=$('c-seg');
 const segAt=y=>SEG.find(s=>s._y!=null&&Math.abs(s._y-y)<=SEGP.rowH/2)||null;
 cg.addEventListener('mousemove',ev=>{

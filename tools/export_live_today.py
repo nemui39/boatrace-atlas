@@ -13,6 +13,9 @@ import time
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pnl_split
+
 SUB = "sub"
 REMOTE = "/home/sub/stack2tan/data/live"
 REPO = Path(__file__).resolve().parent.parent
@@ -974,6 +977,19 @@ def main():
         if official is not None:
             continue  # 公式の解析で結果がまだ読めない=未確定のまま
         settle_simple(r, rr, total)
+
+    if hd >= pnl_split.START:
+        paid = [r for r in races if not r.get("obs") and r["bets"] and r["pnl"] is not None
+                and (r["eng"], r["id"]) in receipts]
+        if paid:
+            directory = pnl_split.sync_logs(hd, CACHE, SUB, [], live=True)
+            for r in paid:
+                bets = list(receipts[r["eng"], r["id"]].items())
+                if sorted(bets) != sorted((b["k"], b["stake"]) for b in r["bets"]):
+                    continue
+                gross = sum(a for k, a in bets)
+                count = ((official or {}).get(r["id"]) or {}).get("hits", int(bool(r.get("hit"))))
+                r["parts"] = pnl_split.split(directory, r["id"], bets, gross, gross + r["pnl"], count, rescache)
 
     races.extend(missing_race_rows(races, sched, day, engines, receipts, now))
     races.sort(key=lambda r: (r["deadline"] or "99:99", r["id"], r["eng"]))

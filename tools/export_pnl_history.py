@@ -19,6 +19,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pnl_split
+
 SUB = "sub"
 REPO = Path(__file__).resolve().parent.parent
 CACHE = Path("/tmp/botrace_pnl_cache")
@@ -109,6 +112,7 @@ def race_days(today):
         if P is None and cli is None:
             print("skip (no payouts):", day, file=sys.stderr)
             continue
+        directory = pnl_split.sync_logs(day, CACHE, SUB, [r["race_id"] for r in bought])
         dst = dpay = dhit = dn = 0
         for r in bought:
             rid = r["race_id"]
@@ -145,6 +149,15 @@ def race_days(today):
                 rec["k"], rec["o"], rec["pop"] = best[0], round(best[1] / 100, 1), best[2]
             if win:
                 rec["w"] = win
+            if day >= pnl_split.START:
+                settlement = None
+                if P is not None:
+                    wins = {w.win_kumi: (int(w.payout_yen), int(w["pop"]) if pd.notna(w["pop"]) else None)
+                            for _, w in rows.iterrows()} if head.status == "ok" else {}
+                    settlement = wins, refund
+                bets = [(KUMI[i], a) for i, a in zip(r["idx120"], r["amounts"])]
+                rec["parts"] = pnl_split.split(directory, rid, bets, stake, pay, hits,
+                                               CACHE / "results" / day, settlement)
             races.append(rec)
             dst += stake; dpay += pay; dhit += 1 if hits else 0; dn += len(r["idx120"])
         days.append({"d": day, "src": "race", "stake": dst, "payout": dpay, "pnl": dpay - dst, "bets": dn,

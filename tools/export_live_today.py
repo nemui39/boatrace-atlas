@@ -982,7 +982,7 @@ def main():
         paid = [r for r in races if not r.get("obs") and r["bets"] and r["pnl"] is not None
                 and (r["eng"], r["id"]) in receipts]
         if paid:
-            directory = pnl_split.sync_logs(hd, CACHE, SUB, [], live=True)
+            directory = pnl_split.sync_logs(hd, CACHE, SUB, [r["id"] for r in paid], live=True)
             for r in paid:
                 bets = list(receipts[r["eng"], r["id"]].items())
                 if sorted(bets) != sorted((b["k"], b["stake"]) for b in r["bets"]):
